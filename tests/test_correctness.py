@@ -1,0 +1,168 @@
+import asyncio
+from io import StringIO
+from pathlib import Path
+
+from Bio.KEGG.KGML import KGML_parser
+from PyPDF2 import PdfReader
+import pandas as pd
+import pytest
+
+from src.metaKEGG import Pipeline, PipelineAsync
+from src.metaKEGG.helpers import helpfunctions as hf
+from src.metaKEGG.modules import drawing_functions as df
+from src.metaKEGG.modules.colorscale import colors_list
+
+
+def write_workbook(path, genes, bulk=False):
+    pathways = {"Term": ["mmu04932:Example: pathway"]}
+    if not bulk:
+        pathways.update(Category="KEGG_PATHWAY", Count=2, PValue=0.01,
+                        Benjamini=0.02, Genes="ExampleA,ExampleB")
+    with pd.ExcelWriter(path) as writer:
+        pd.DataFrame(pathways).to_excel(writer, sheet_name="pathways", index=False)
+        pd.DataFrame(genes, columns=["gene_symbol", "logFC"]).to_excel(
+            writer, sheet_name="gene_metrics", index=False)
+
+
+def test_failed_render_preserves_working_directory(tmp_path, monkeypatch):
+    output = tmp_path / "output"
+    cwd = Path.cwd()
+
+    def fail_during_render(*args, output_folder, **kwargs):
+        (output_folder / "partial.pdf").touch()
+        raise RuntimeError("Rendering failed")
+
+    monkeypatch.setattr(df, "draw_KEGG_pathways_genes", fail_during_render)
+    with pytest.raises(RuntimeError, match="Rendering failed"):
+        Pipeline("../examples/single_input_genes.xlsx", output_folder_name=output).gene_expression()
+    assert Path.cwd() == cwd
+    assert not output.exists()
+    assert not list(tmp_path.glob(".metakegg-*"))
+
+
+def test_existing_results_are_preserved(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    existing_result = output / "previous.pdf"
+    existing_result.write_text("previous results")
+
+    with pytest.raises(FileExistsError, match="already in use"):
+        Pipeline("../examples/single_input_genes.xlsx", output_folder_name=output).gene_expression()
+    assert existing_result.read_text() == "previous results"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("analysis", ["dmps_per_gene", "demirs_per_gene"])
+async def test_filtered_metadata_counts_match_the_ids(analysis, tmp_path):
+    workbook = tmp_path / "input.xlsx"
+    write_workbook(workbook, [("EXAMPLEA", 1), ("ExampleB", 0)])
+    metadata = tmp_path / "metadata.CSV"
+    pd.DataFrame([
+        (" ExampleA ", "item_a", .01), ("examplea", "item_b", .02),
+        ("EXAMPLEA", "item_a", .01), ("ExampleA", "failed", .9),
+        ("ExampleB", "failed_b", .9),
+    ], columns=["symbol", "id", "pval"]).to_csv(metadata, index=False)
+
+    pipeline = PipelineAsync(workbook, output_folder_name="output")
+    if analysis == "dmps_per_gene":
+        await pipeline.dmps_per_gene(metadata, "pval", .05, "symbol",
+                                     probes_to_cgs=True, methylation_probe_column="id")
+        report = "cgs_per_gene.xlsx"
+        expected = (1, "item")
+    else:
+        await pipeline.demirs_per_gene(metadata, "pval", .05, "symbol", miRNA_ID_column="id")
+        report = "miRNAs_per_gene.xlsx"
+        expected = (2, "item_a, item_b")
+
+    genes = pd.read_excel(tmp_path / "output" / report).set_index("Genes in Dataset")
+    assert tuple(genes.loc["EXAMPLEA"]) == expected
+    assert genes.loc["ExampleB", "Number of Metadata entries"] == 0
+
+
+def test_kegg_parser_keeps_all_orthologs_and_rejects_a_missing_reference(monkeypatch):
+    def records(pathway_id):
+        if pathway_id == "mmu00002":
+            return StringIO("ENTRY       mmu00002\n///")
+        return StringIO("KO_PATHWAY  ko00001\n"
+                        "GENE        123 ExampleA; description; more [KO:K00001 K00002] [KO:K00003]\n///")
+
+    monkeypatch.setattr(hf.REST, "kegg_get", records)
+    assert hf.read_pathway_info("mmu00001")["gene_symbol_KO"] == {
+        "ExampleA": {"K00001", "K00002", "K00003"},
+    }
+    with pytest.raises(ValueError, match="mmu00002"):
+        hf.collect_pathway_info(["mmu00001", "mmu00002"])
+
+
+def test_exact_intervention_membership():
+    inputs = [{"mmu04932": {"genes_upper": genes}}
+              for genes in [["X", "Y"], ["X", "Y"], ["X"], ["Y"]]]
+    groups, _, legend = df.intervention_membership(inputs, ["A", "B", "C", "D"], colors_list)
+    assert groups["mmu04932"] == {"X": (0, 1, 2), "Y": (0, 1, 3)}
+    assert "A+B+C" in legend and "A+B+D" in legend
+    assert "A+B" not in legend
+
+
+def test_bulk_report_uses_mapped_genes(tmp_path):
+    workbook = tmp_path / "bulk.xlsx"
+    write_workbook(workbook, [("EXAMPLEA", 0), ("GeneWithoutKeggEntry", 2)], bulk=True)
+    Pipeline(workbook, output_folder_name="output").bulk_rnaseq_mapping()
+    genes = pd.read_excel(tmp_path / "output" / "pathways_per_gene.xlsx").set_index("Gene")
+    assert genes.loc["EXAMPLEA", "Number of pathways"] == 1
+    assert genes.loc["GeneWithoutKeggEntry", "Number of pathways"] == 0
+
+
+def test_transcript_bands_keep_each_original_cell():
+    pathway = KGML_parser.read(StringIO(
+        '<pathway name="path:ko04932" org="ko" number="04932" title="Test">'
+        '<entry id="1" name="ko:K00001" type="ortholog">'
+        '<graphics name="" type="rectangle" x="20" y="10" width="20" height="8"/>'
+        '<graphics name="" type="rectangle" x="60" y="30" width="20" height="8"/>'
+        '</entry></pathway>'
+    ))
+    for entry, cell, gene, _ in df.gene_cells(pathway, {"Abc": {"K00001"}, "Xyz": {"K00001"}}):
+        if gene == "Abc":
+            df.color_transcripts(entry, cell, gene, ["#ffffff", "#000000"])
+    graphics = pathway.entries[1].graphics
+    assert [(cell.x, cell.y, cell.width, cell.height) for cell in graphics if cell.name == "Abc"] == [
+        (15, 10, 10, 8), (55, 30, 10, 8),
+    ]
+    assert {(cell.x, cell.y, cell.height) for cell in graphics if cell.x in {25, 65}} == {
+        (25, 10, 8), (65, 30, 8),
+    }
+
+
+def test_cli_dispatches_gene_expression(tmp_path, monkeypatch):
+    from src.metaKEGG import cli
+
+    output = tmp_path / "cli"
+    monkeypatch.setattr("sys.argv", ["metaKEGG", "--analysis_type", "1",
+                                   "--input_file_path", "../examples/single_input_genes.xlsx",
+                                   "--output_folder_name", str(output), "--save_to_eps"])
+    cli.main()
+    assert (output / "genes_per_cell.xlsx").is_file()
+    map_pdf, = output.glob("*_map.pdf")
+    colorbar, = output.glob("*.eps")
+    combined_pdf, = [file for file in output.glob("*.pdf") if file != map_pdf]
+    assert colorbar.read_bytes().startswith(b"%!PS")
+    assert len(PdfReader(map_pdf).pages) == 1
+    assert len(PdfReader(combined_pdf).pages) == 4
+
+
+@pytest.mark.asyncio
+async def test_two_async_runs_keep_their_outputs_separate(tmp_path):
+    cwd = Path.cwd()
+    first = PipelineAsync("../examples/single_input_genes.xlsx", output_folder_name=tmp_path / "first")
+    second = PipelineAsync("../examples/single_input_genes.xlsx", output_folder_name=tmp_path / "second")
+    await asyncio.gather(first.gene_expression(), second.gene_expression())
+
+    assert Path.cwd() == cwd
+    for folder in ("first", "second"):
+        assert (tmp_path / folder / "genes_per_cell.xlsx").is_file()
+
+
+@pytest.mark.parametrize("values", [[], [0, 0]])
+def test_empty_and_zero_scores_have_a_neutral_color(values):
+    cmap, vmin, vmax = hf.generate_colorscale_map(values)
+    assert vmin < 0 < vmax
+    assert cmap((0 - vmin) / (vmax - vmin)) == (1, 1, 1, 1)

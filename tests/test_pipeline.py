@@ -1,4 +1,3 @@
-import os
 
 from tests.test_config import (
     input_file_path_g, input_file_path_t, input_file_path_m,
@@ -11,8 +10,6 @@ from tests.test_config import (
 )
 from src.metaKEGG.modules.pipeline import Pipeline
 
-current_dir = os.path.dirname(os.path.abspath(__file__))
-os.chdir(current_dir)
 
 
 def test_gene_expression():
@@ -25,7 +22,6 @@ def test_gene_expression():
                            save_to_eps=save_to_eps)
 
     my_pipeline.gene_expression(benjamini_threshold=benjamini_threshold , count_threshold=count_threshold , pathway_pvalue_threshold=None)
-    os.chdir(current_dir)
 
 def test_transcript_expression():
     input_file_path = input_file_path_t
@@ -38,10 +34,8 @@ def test_transcript_expression():
                            save_to_eps=save_to_eps)
 
     my_pipeline.transcript_expression(benjamini_threshold=benjamini_threshold , count_threshold=count_threshold)
-    os.chdir(current_dir)
 
 def test_multiple_inputs():
-    os.chdir(current_dir)
     input_file_path = input_file_path_m
     input_label = input_label_m
     my_pipeline = Pipeline(input_file_path=input_file_path,
@@ -52,10 +46,8 @@ def test_multiple_inputs():
                            save_to_eps=save_to_eps)
 
     my_pipeline.multiple_inputs(input_label=input_label, count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 def test_methylated_genes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = Pipeline(
         input_file_path=input_file_path,
@@ -68,10 +60,8 @@ def test_methylated_genes():
     my_pipeline.methylated_genes(methylation_file_path=methylation_file_path, methylation_genes_column=methylation_genes_column, methylation_pvalue_column=methylation_pvalue_column,
                                               methylation_pvalue_threshold=methylation_pvalue_threshold,
                                               count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
-def test_demirs_per_gene():
-    os.chdir(current_dir)
+def test_mirna_target_genes():
     input_file_path = input_file_path_g
     my_pipeline = Pipeline(
         input_file_path=input_file_path,
@@ -81,13 +71,11 @@ def test_demirs_per_gene():
         log2fc_column=log2fc_column,
         save_to_eps=save_to_eps)
 
-    my_pipeline.demirs_per_gene(miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column,
+    my_pipeline.mirna_target_genes(miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column,
                                         miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                         count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 def test_methylated_and_mirna_target_genes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
 
     my_pipeline = Pipeline(
@@ -102,10 +90,8 @@ def test_methylated_and_mirna_target_genes():
                                                         methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                          miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column,miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                                          count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 def test_bulk_rnaseq_mapping():
-    os.chdir(current_dir)
     input_file_path = input_file_path_bulk
     sheet_name_paths = pathways_sheet_name
     sheet_name_genes = genes_sheet_name
@@ -118,7 +104,6 @@ def test_bulk_rnaseq_mapping():
         save_to_eps=save_to_eps)
 
     my_pipeline.bulk_rnaseq_mapping()
-    os.chdir(current_dir)
 
 
 def test_output_folder_scheme():
@@ -133,12 +118,10 @@ def test_output_folder_scheme():
                            folder_extension='with_extension')
 
     my_pipeline.gene_expression(count_threshold=count_threshold, benjamini_threshold=benjamini_threshold,pathway_pvalue_threshold=None)
-    os.chdir(current_dir)
 
 
     
 def test_demirs_per_gene():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = Pipeline(
         input_file_path=input_file_path,
@@ -152,10 +135,8 @@ def test_demirs_per_gene():
                                                         miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                                         miRNA_ID_column=miRNA_column, 
                                                         count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
     
 def test_dmps_per_gene():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = Pipeline(
         input_file_path=input_file_path,
@@ -169,11 +150,9 @@ def test_dmps_per_gene():
                                                              methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                             methylation_probe_column=methylation_probe_column,probes_to_cgs=False,
                                                              count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 
 def test_dmps_per_gene_correct_probes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = Pipeline(
         input_file_path=input_file_path,
@@ -187,7 +166,6 @@ def test_dmps_per_gene_correct_probes():
                                                              methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                             methylation_probe_column=methylation_probe_column,probes_to_cgs=True,
                                                              count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 def test_gene_expression_with_compounds():
     my_pipeline = Pipeline(input_file_path=input_file_path_g,
@@ -199,4 +177,3 @@ def test_gene_expression_with_compounds():
                            compounds_list=['C00031' , 'C00162'] , folder_extension='compounds')
 
     my_pipeline.gene_expression(count_threshold=1 , benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)

@@ -1,4 +1,3 @@
-import os
 import pytest
 
 from tests.test_config import (
@@ -12,8 +11,6 @@ from tests.test_config import (
 )
 from src.metaKEGG.modules.pipeline_async import PipelineAsync
 
-current_dir = os.path.dirname(os.path.abspath(__file__))
-os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_gene_expression():
@@ -26,7 +23,6 @@ async def test_gene_expression():
                            save_to_eps=save_to_eps)
 
     await my_pipeline.gene_expression()
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_transcript_expression():
@@ -40,11 +36,9 @@ async def test_transcript_expression():
                            save_to_eps=save_to_eps)
 
     await my_pipeline.transcript_expression()
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_multiple_inputs():
-    os.chdir(current_dir)
     input_file_path = input_file_path_m
     input_label = input_label_m
     my_pipeline = PipelineAsync(input_file_path=input_file_path,
@@ -55,11 +49,9 @@ async def test_multiple_inputs():
                            save_to_eps=save_to_eps)
 
     await my_pipeline.multiple_inputs(input_label=input_label, count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_methylated_genes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = PipelineAsync(
         input_file_path=input_file_path,
@@ -72,11 +64,9 @@ async def test_methylated_genes():
     await my_pipeline.methylated_genes(methylation_file_path=methylation_file_path, methylation_genes_column=methylation_genes_column, methylation_pvalue_column=methylation_pvalue_column,
                                               methylation_pvalue_threshold=methylation_pvalue_threshold,
                                               count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
-async def test_demirs_per_gene():
-    os.chdir(current_dir)
+async def test_mirna_target_genes():
     input_file_path = input_file_path_g
     my_pipeline = PipelineAsync(
         input_file_path=input_file_path,
@@ -86,14 +76,12 @@ async def test_demirs_per_gene():
         log2fc_column=log2fc_column,
         save_to_eps=save_to_eps)
 
-    await my_pipeline.demirs_per_gene(miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column,
+    await my_pipeline.mirna_target_genes(miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column,
                                         miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                         count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_methylated_and_mirna_target_genes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
 
     my_pipeline = PipelineAsync(
@@ -108,11 +96,9 @@ async def test_methylated_and_mirna_target_genes():
                                                         methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                         miRNA_file_path=miRNA_file_path, miRNA_genes_column=miRNA_genes_column, miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                                         count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_bulk_rnaseq_mapping():
-    os.chdir(current_dir)
     input_file_path = input_file_path_bulk
     sheet_name_paths = pathways_sheet_name
     sheet_name_genes = genes_sheet_name
@@ -126,7 +112,6 @@ async def test_bulk_rnaseq_mapping():
     )
 
     await my_pipeline.bulk_rnaseq_mapping()
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_output_folder_scheme():
@@ -141,12 +126,10 @@ async def test_output_folder_scheme():
                            folder_extension='with_extension')
 
     await my_pipeline.gene_expression(count_threshold=count_threshold, benjamini_threshold=benjamini_threshold,pathway_pvalue_threshold=None)
-    os.chdir(current_dir)
 
 
 @pytest.mark.asyncio    
 async def test_demirs_per_gene():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = PipelineAsync(
         input_file_path=input_file_path,
@@ -160,11 +143,9 @@ async def test_demirs_per_gene():
                                                         miRNA_pvalue_column=miRNA_pvalue_column, miRNA_pvalue_threshold=miRNA_pvalue_threshold,
                                                         miRNA_ID_column=miRNA_column, 
                                                         count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio    
 async def test_dmps_per_gene():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = PipelineAsync(
         input_file_path=input_file_path,
@@ -178,11 +159,9 @@ async def test_dmps_per_gene():
                                                              methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                             methylation_probe_column=methylation_probe_column,probes_to_cgs=False,
                                                              count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_dmps_per_gene_correct_probes():
-    os.chdir(current_dir)
     input_file_path = input_file_path_g
     my_pipeline = PipelineAsync(
         input_file_path=input_file_path,
@@ -192,11 +171,10 @@ async def test_dmps_per_gene_correct_probes():
         log2fc_column=log2fc_column,
         save_to_eps=save_to_eps)
 
-    my_pipeline.dmps_per_gene(methylation_file_path=methylation_path_quant, methylation_genes_column=methylation_genes_column,
+    await my_pipeline.dmps_per_gene(methylation_file_path=methylation_path_quant, methylation_genes_column=methylation_genes_column,
                                                              methylation_pvalue_column=methylation_pvalue_column, methylation_pvalue_threshold=methylation_pvalue_threshold,
                                                             methylation_probe_column=methylation_probe_column,probes_to_cgs=True,
                                                              count_threshold=count_threshold, benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)
 
 @pytest.mark.asyncio
 async def test_gene_expression_with_compounds():
@@ -209,4 +187,3 @@ async def test_gene_expression_with_compounds():
                            compounds_list=['C00031' , 'C00162'] , folder_extension='compounds')
 
     await my_pipeline.gene_expression(count_threshold=1 , benjamini_threshold=benjamini_threshold)
-    os.chdir(current_dir)

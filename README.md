@@ -106,7 +106,13 @@ pip install -e .
 
 ## Getting started
 
-After successfully installing metaKEGG, you can use it by importing the library.
+After installing metaKEGG, you can import the library or run it from the command line.
+
+```shell
+metaKEGG --analysis_type 1 --input_file_path examples/single_input_genes.xlsx
+```
+
+Relative input paths are resolved from the working directory where you run metaKEGG.
 
 ### Programmatic/Library usage
 
@@ -173,7 +179,7 @@ In the same file, a different sheet contains the gene/transcript information and
 
 The accepted file types are:
 
-- **Excel (.xls or .xlsx)**: The file must contain exactly one sheet.
+- **Excel (.xlsx)** uses the first sheet. Legacy .xls files also require the optional `xlrd` package.
 - **TSV (.tsv)**: Tab-separated value files.
 - **CSV (.csv)**: Comma-separated value files.
 
@@ -242,9 +248,9 @@ These parameters are applicable for all analysis types:
   *(Default: `"gene_symbol"`)*
 - **`log2fc_column`**: Column name for log2fc values in the `sheet_name_genes`.  
   *(Default: `"logFC"`)*
-- **`save_to_eps`**: A boolean (`True`/`False`) indicating whether to save the maps and color scales or legends as separate `.eps` files in addition to the `.pdf` exports.  
+- **`save_to_eps`**: Save a standalone vector map PDF and separate EPS color scales, legends or histograms alongside the combined PDF.
   *(Default: `False`)*
-- **`folder_extension`**: Folder extension to be appended to the default naming scheme. If `None` and the default folder exists, the folder will be overwritten.  
+- **`folder_extension`**: Folder extension to append to the output folder name. Runs require a new or empty output folder and preserve any existing results.
   *(Default: `None`)*
 - **`output_folder_name`**: Folder name that will overwrite the default naming scheme. If `None`, the default naming scheme will be used.  
   *(Default: `None`)*
@@ -266,8 +272,8 @@ These parameters are specific to methylation-based analysis:
   *(No default value, required for 6: DMPs per Gene)*  
 - **`methylation_pvalue_column`**: Column name for methylation p-values.  
   *(Default: `None`)*
-- **`methylation_pvalue_threshold`**: P-value threshold for the probes.  
-  *(Default: `0.05`)*
+- **`methylation_pvalue_threshold`**: P-value threshold for the probes. Supply a p-value column to count only rows below this threshold.
+  *(Default: `None`)*
 - **`probes_to_cgs`**: If `True`, will perform probe correction. See [Probe correction](#probe-correction).  
   *(Default: `False`)*
 
@@ -282,8 +288,8 @@ These parameters are specific to miRNA-based analysis:
   *(No default value, required for 8: DEmiRs per Gene)*  
 - **`miRNA_pvalue_column`**: Column name for miRNA p-value.  
   *(Default: `None`)*
-- **`miRNA_pvalue_threshold`**: P-value threshold for miRNAs.  
-  *(Default: `0.05`)*
+- **`miRNA_pvalue_threshold`**: P-value threshold for miRNAs. Supply a p-value column to count only rows below this threshold.
+  *(Default: `None`)*
 
 -----
 

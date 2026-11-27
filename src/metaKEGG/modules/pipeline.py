@@ -1,13 +1,9 @@
-import os
 import datetime
-import sys
-import shutil
 from typing import Optional, List, Union
 from pathlib import Path
 from ..helpers import helpfunctions as _hf
 from ..modules import drawing_functions as _df
 from ..modules import colorscale as _cs
-from ..config import analysis_types_to_execute as analysis_types_to_execute
 
 class Pipeline:
     """
@@ -42,57 +38,22 @@ class Pipeline:
         self.save_to_eps = save_to_eps
 
     def find_file_folder(self):
-        """
-        Find the folder containing the input file(s) and set the current working directory to that location.
+        """Return the folder containing the first input workbook."""
+        paths = self.input_file_path if isinstance(self.input_file_path, list) else [self.input_file_path]
+        if not paths:
+            raise ValueError("Please provide at least one input workbook.")
+        for path in paths:
+            if not Path(path).is_file():
+                raise FileNotFoundError(f"The input file '{path}' does not exist.")
+        return Path(paths[0]).resolve().parent
 
-        Returns:
-        str: The path to the folder containing the input file(s).
-
-        Raises:
-        FileNotFoundError: If the specified file or the first file in the list (for multiple files) does not exist.
-        """
-        if isinstance(self.input_file_path, list):
-            if os.path.exists(self.input_file_path[0]):
-                folder_path = os.path.dirname(self.input_file_path[0])
-                os.chdir(folder_path)
-                return folder_path
-            else:
-                raise FileNotFoundError(f"The file '{self.input_file_path[0]}' does not exist.")
-        
-        else:
-            if os.path.exists(self.input_file_path):
-                folder_path = os.path.dirname(self.input_file_path)
-                os.chdir(folder_path)
-                return folder_path
-            else:
-                raise FileNotFoundError(f"The file '{self.input_file_path}' does not exist.")
-        
-    def make_output_folder(self , folder_path , analysis_extension):
-        """
-        Create a unique output folder based on the current date, analysis extension, and an optional folder extension.
-
-        Args:
-        folder_path (str): The path to the folder where the output folder will be created.
-        analysis_extension (str): A string representing the type of analysis being performed.
-
-        Returns:
-        str: The path to the created output folder.
-
-        Notes:
-        - The output folder is named in the format: "draw_KEGG_<current_date>_<analysis_extension>_<folder_extension>"
-        - The folder_extension is optional and can be set during the class initialization.
-        """
-        if self.output_folder_name and self.output_folder_name is not None:
-            create_folder = os.path.join(folder_path, self.output_folder_name)
-            print(f'Will create folder : {create_folder}')
-            output_folder = _hf.create_output_folder(create_folder, self.folder_extension)
-        else:
-            today = datetime.date.today().strftime("%Y-%m-%d")
-            folder_today = f"draw_KEGG_{today}_{analysis_extension}"
-            create_folder = os.path.join(folder_path, folder_today)
-            print(f'Will create folder : {create_folder}')
-            output_folder = _hf.create_output_folder(create_folder, self.folder_extension)
-        return output_folder
+    def get_output_folder(self, folder_path, analysis_extension):
+        """Build the output path without creating or replacing any files."""
+        today = datetime.date.today().strftime("%Y-%m-%d")
+        name = self.output_folder_name or f"draw_KEGG_{today}_{analysis_extension}"
+        if self.folder_extension is not None:
+            name = f"{name}_{self.folder_extension}"
+        return folder_path / name
 
     def gene_expression(self, benjamini_threshold: Optional[float] = None, count_threshold: Optional[int] = 2 , pathway_pvalue_threshold: Optional[float] = None):
         """
@@ -115,11 +76,10 @@ class Pipeline:
             raise TypeError('Please provide a single input to perform \'Gene expression')
 
         print("Executing analysis: Gene expression...\n")
-        entry_dir = os.getcwd()
         folder_of_input = self.find_file_folder()
 
         analysis_extension = 'genes'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
         print('Parsing input file...\n')
         parsed_out, all_genes = _hf.filter_kegg_pathways_genes(filepath=self.input_file_path,
@@ -136,11 +96,10 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list ,save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list ,save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'\nDone! \nOutput files are located in {output_folder}')
 
     def transcript_expression(self, benjamini_threshold: Optional[float] = None, count_threshold: Optional[int] = 2 , pathway_pvalue_threshold: Optional[float] = None):
@@ -164,10 +123,9 @@ class Pipeline:
             raise TypeError('Please provide a single input to perform \'Transcript expression')
         
         print("Executing analysis: Transcript expression...\n")
-        entry_dir = os.getcwd()
         folder_of_input = self.find_file_folder()
         analysis_extension = 'transcripts'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
         print('Parsing input file...\n')
         parsed_out, all_genes = _hf.filter_kegg_pathways_genes(filepath=self.input_file_path,
@@ -184,11 +142,10 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_transcripts(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_transcripts(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def multiple_inputs(self, input_label: List[str], benjamini_threshold: Optional[float] = None, count_threshold: Optional[int] = 2 , pathway_pvalue_threshold: Optional[float] = None):
@@ -219,55 +176,38 @@ class Pipeline:
             raise TypeError('Please make sure that every input file has a corresponding label.')
         print("Executing analysis : Multiple inputs...\n")
         
-        entry_dir = os.getcwd()        
         how_many =  len(input_label)
         analysis_extension = f'{how_many}_inputs'
         
+        if how_many < 2:
+            raise ValueError("Please provide at least two input files for this analysis.")
         folder_of_input = self.find_file_folder()
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input, analysis_extension)
         print(f'Output folder is {output_folder}\n')
-        if how_many > 1:
-            print(f"You want to map {how_many} inputs in total.")
-        else:
-            raise TypeError("Please provide more than one input files to perform this analysis")
+        print(f"You want to map {how_many} inputs in total.")
 
         parsed_out_list = []
         all_genes_list = []
-        file_counter = 1
-        
         print('Parsing input file...\n')
-        for (file, inter_name), file_counter in zip(zip(self.input_file_path, input_label), range(1, len(self.input_file_path) + 1)):
-            print(f"File Counter: {file_counter}, File: {file}, with name {inter_name}\n")
-            parsed_out_counter = 'parsed_out_' + str(file_counter)
-            all_genes_counter = 'all_genes_' + str(file_counter)
-            globals()[parsed_out_counter], globals()[all_genes_counter] =  _hf.filter_kegg_pathways_genes(filepath=file,
-                                                                            sheet_name_paths=self.sheet_name_paths,
-                                                                            sheet_name_genes=self.sheet_name_genes,
-                                                                            genes_column=self.genes_column,
-                                                                            log2fc_column=self.log2fc_column,
-                                                                            count_threshold = count_threshold , benjamini_threshold=benjamini_threshold,
-                                                                            number_interventions=file_counter , name_interventions=inter_name, raw_pvalue_threshold=pathway_pvalue_threshold)
-
-            parsed_out_list.append(globals()[parsed_out_counter])
-            all_genes_list.append(globals()[all_genes_counter])
-
-            if len(globals()[parsed_out_counter]) == 0:
-                print(f"Input file {file_counter} located in {file}, with name {inter_name} did not return any pathways with the selected default & user settings. Check your input file and/or settings.")
-            
-            file_counter += 1
-    
-        if len(parsed_out_list) == 0:
-            raise ValueError("Could not detect pathways in the input file with the selected default & user settings. Check your input file and/or settings.")
+        for file_counter, (file, label) in enumerate(zip(self.input_file_path, input_label), 1):
+            print(f"File {file_counter}: {file}, label {label}\n")
+            parsed_out, all_genes = _hf.filter_kegg_pathways_genes(
+                filepath=file, sheet_name_paths=self.sheet_name_paths, sheet_name_genes=self.sheet_name_genes,
+                genes_column=self.genes_column, log2fc_column=self.log2fc_column, count_threshold=count_threshold,
+                benjamini_threshold=benjamini_threshold, raw_pvalue_threshold=pathway_pvalue_threshold,
+                number_interventions=file_counter, name_interventions=label)
+            if not parsed_out:
+                raise ValueError(f"Input '{label}' has no pathways with the selected settings.")
+            parsed_out_list.append(parsed_out)
+            all_genes_list.append(all_genes)
         print('Finished parsing input file\n')
 
-        os.chdir(output_folder)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            for list_counter , (parsed_out_i, all_genes_i) in enumerate(zip(parsed_out_list , all_genes_list)):
+                _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes_i, pathway_dict=parsed_out_i , name_extension="input"+str(list_counter+1), output_folder=work_folder)
 
-        for list_counter , (parsed_out_i, all_genes_i) in enumerate(zip(parsed_out_list , all_genes_list)):
-            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes_i, pathway_dict=parsed_out_i , name_extension="input"+str(list_counter+1))
-
-        print('Collecting pathway info & mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_multiple_interventions(parsed_out_list=parsed_out_list , intervention_names=input_label , colors_list=_cs.colors_list , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+            print('Collecting pathway info & mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_multiple_interventions(parsed_out_list=parsed_out_list , intervention_names=input_label , colors_list=_cs.colors_list , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}\n')
 
     def methylated_genes(self, methylation_file_path: Union[str, Path], methylation_pvalue_column: Optional[str] = None, methylation_pvalue_threshold: Optional[float] = None, methylation_genes_column: str = "methylation_gene_symbol",
@@ -296,33 +236,16 @@ class Pipeline:
         
         print("Executing analysis : Methylated genes...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()
         analysis_extension = 'methylation'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
         
-        if methylation_file_path is not None or isinstance(methylation_file_path, (str , os.PathLike)):
-            try:
-                methylation_df = _hf.load_metadata(methylation_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper methylation file path')
-            
-        _hf.evaluate_metadata(methylation_df , methylation_pvalue_column , methylation_genes_column)
-
-        if methylation_pvalue_threshold is None or not isinstance(methylation_pvalue_threshold, (int, float)) or methylation_pvalue_column is None:
-            genes_from_MM = methylation_df[methylation_genes_column].unique().tolist()
-        else:
-            if methylation_pvalue_column is not None and methylation_pvalue_column not in methylation_df.columns:
-                raise KeyError(f'Column {methylation_pvalue_column} not found in the methylation dataframe.')
-            
-            try:
-                genes_from_MM = methylation_df.loc[methylation_df[methylation_pvalue_column] < methylation_pvalue_threshold][methylation_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_MM) == 0:
-            raise ValueError('There are no genes with a methylation profile')
+        methylation_df = _hf.load_metadata(methylation_file_path, methylation_genes_column,
+                                           methylation_pvalue_column, methylation_pvalue_threshold)
+        genes_from_MM = set(methylation_df[methylation_genes_column])
+        if not genes_from_MM:
+            raise ValueError("There are no genes with a methylation profile.")
         
         methylation_options = ['DEG with DMP' , 'DEG without DMP']
         color_to_methylation = { meth : color for (meth , color) in zip(methylation_options , _cs.colors_list)}
@@ -341,11 +264,10 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_with_methylation(parsed_output=parsed_out , info=pathway_info , genes_from_MM=genes_from_MM , color_legend=color_to_methylation , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_with_methylation(parsed_output=parsed_out , info=pathway_info , genes_from_MM=genes_from_MM , color_legend=color_to_methylation , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def mirna_target_genes(self, miRNA_file_path: Union[str, Path] = None, miRNA_pvalue_column: Optional[str] = None, miRNA_pvalue_threshold: Optional[float] = None, miRNA_genes_column: str = "miRNA_gene_symbol", 
@@ -374,33 +296,16 @@ class Pipeline:
         
         print("Executing analysis : miRNA target genes...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()    
         analysis_extension = 'miRNA'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
 
-        if miRNA_file_path is not None or isinstance(miRNA_file_path, (str , os.PathLike)):
-            try:
-                miRNA_df = _hf.load_metadata(miRNA_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper miRNA file path')
-
-        _hf.evaluate_metadata(miRNA_df , miRNA_pvalue_column , miRNA_genes_column)
-
-        if miRNA_pvalue_threshold is None or not isinstance(miRNA_pvalue_threshold, (int, float)) or miRNA_pvalue_column is None:
-            genes_from_miRNA = miRNA_df[miRNA_genes_column].unique().tolist()
-        else:
-            if miRNA_pvalue_column is not None and miRNA_pvalue_column not in miRNA_df.columns:
-                raise KeyError(f'Column {miRNA_pvalue_column} not found in the miRNA dataframe.')
-            
-            try:
-                genes_from_miRNA = miRNA_df.loc[miRNA_df[miRNA_pvalue_column] < miRNA_pvalue_threshold][miRNA_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_miRNA) == 0:
-            raise ValueError('There are no genes with a miRNA profile')
+        miRNA_df = _hf.load_metadata(miRNA_file_path, miRNA_genes_column,
+                                           miRNA_pvalue_column, miRNA_pvalue_threshold)
+        genes_from_miRNA = set(miRNA_df[miRNA_genes_column])
+        if not genes_from_miRNA:
+            raise ValueError("There are no genes with a miRNA profile.")
 
         miRNA_options = ['DEmiR target gene' , 'No DEmiR target gene']
         color_to_miRNA = {miRNA : color for (miRNA , color) in zip(miRNA_options , _cs.colors_list)}
@@ -419,11 +324,10 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_with_miRNA(parsed_output=parsed_out , info=pathway_info , genes_from_miRNA=genes_from_miRNA , color_legend=color_to_miRNA , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_with_miRNA(parsed_output=parsed_out , info=pathway_info , genes_from_miRNA=genes_from_miRNA , color_legend=color_to_miRNA , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def methylated_and_mirna_target_genes(self, methylation_file_path: Union[str, Path], methylation_pvalue_column: Optional[str] = None, methylation_pvalue_threshold: Optional[float] = None, methylation_genes_column: str = "methylation_gene_symbol",
@@ -450,58 +354,23 @@ class Pipeline:
         
         print("Executing analysis : Methylated + miRNA target genes...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()    
         analysis_extension = 'methylation_and_miRNA'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
 
-        if methylation_file_path is not None or isinstance(methylation_file_path, (str , os.PathLike)):
-            try:
-                methylation_df = _hf.load_metadata(methylation_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper methylation file path')
+        methylation_df = _hf.load_metadata(methylation_file_path, methylation_genes_column,
+                                           methylation_pvalue_column, methylation_pvalue_threshold)
+        genes_from_MM = set(methylation_df[methylation_genes_column])
+        if not genes_from_MM:
+            raise ValueError("There are no genes with a methylation profile.")
 
 
-        _hf.evaluate_metadata(methylation_df , methylation_pvalue_column , methylation_genes_column)
-
-        if methylation_pvalue_threshold is None or not isinstance(methylation_pvalue_threshold, (int, float)) or methylation_pvalue_column is None:
-            genes_from_MM = methylation_df[methylation_genes_column].unique().tolist()
-        else:
-            if methylation_pvalue_column is not None and methylation_pvalue_column not in methylation_df.columns:
-                raise KeyError(f'Column {methylation_pvalue_column} not found in the methylation dataframe.')
-            
-            try:
-                genes_from_MM = methylation_df.loc[methylation_df[methylation_pvalue_column] < methylation_pvalue_threshold][methylation_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_MM) == 0:
-            raise ValueError('There are no genes with a methylation profile')
-
-
-        if miRNA_file_path is not None or isinstance(miRNA_file_path, (str , os.PathLike)):
-            try:
-                miRNA_df = _hf.load_metadata(miRNA_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper miRNA file path')
-            
-
-        _hf.evaluate_metadata(miRNA_df , miRNA_pvalue_column , miRNA_genes_column)
-
-        if miRNA_pvalue_threshold is None or not isinstance(miRNA_pvalue_threshold, (int, float)) or miRNA_pvalue_column is None:
-            genes_from_miRNA = miRNA_df[miRNA_genes_column].unique().tolist()
-        else:
-            if miRNA_pvalue_column is not None and miRNA_pvalue_column not in miRNA_df.columns:
-                raise KeyError(f'Column {miRNA_pvalue_column} not found in the miRNA dataframe.')
-            
-            try:
-                genes_from_miRNA = miRNA_df.loc[miRNA_df[miRNA_pvalue_column] < miRNA_pvalue_threshold][miRNA_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_miRNA) == 0:
-            raise ValueError('There are no genes with a miRNA profile')
+        miRNA_df = _hf.load_metadata(miRNA_file_path, miRNA_genes_column,
+                                           miRNA_pvalue_column, miRNA_pvalue_threshold)
+        genes_from_miRNA = set(miRNA_df[miRNA_genes_column])
+        if not genes_from_miRNA:
+            raise ValueError("There are no genes with a miRNA profile.")
         
 
         methylation_w_miRNA_options = ['DEG with DMP and DEmiR target gene', 'DEG without DMP and DEmiR target gene',
@@ -520,13 +389,12 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_with_methylation_and_miRNA(parsed_output=parsed_out , info=pathway_info ,
-                                                                genes_from_MM=genes_from_MM , genes_from_miRNA=genes_from_miRNA,
-                                                                color_legend=color_to_methylation_w_miRNA , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_with_methylation_and_miRNA(parsed_output=parsed_out , info=pathway_info ,
+                                                                    genes_from_MM=genes_from_MM , genes_from_miRNA=genes_from_miRNA,
+                                                                    color_legend=color_to_methylation_w_miRNA , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def bulk_rnaseq_mapping(self):
@@ -548,10 +416,9 @@ class Pipeline:
 
         print("Executing analysis : Bulk RNAseq mapping...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()    
         analysis_extension = 'bulk'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}')
         print('Parsing input file...\n')
         parsed_out, all_genes = _hf.parse_bulk_kegg_pathway_file(filepath=self.input_file_path,
@@ -565,11 +432,10 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            print('Mapping pathways...\n')
+            mapped_pathways = _df.draw_KEGG_pathways_genes(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
+            _hf.generate_pathways_per_gene_spreadsheet(all_genes, mapped_pathways, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def demirs_per_gene(self, miRNA_file_path: Union[str, Path] = None, miRNA_pvalue_column: Optional[str] = None, miRNA_pvalue_threshold: Optional[float] = None, miRNA_genes_column: str = "miRNA_gene_symbol", miRNA_ID_column: str = "miRNA_ID",
@@ -598,42 +464,18 @@ class Pipeline:
         
         print("Executing analysis : DEmiRs per gene...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()    
         analysis_extension = 'miRNA_quantification'
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
 
-        if miRNA_file_path is not None or isinstance(miRNA_file_path, (str , os.PathLike)):
-            try:
-                miRNA_df = _hf.load_metadata(miRNA_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper miRNA file path')
+        miRNA_df = _hf.load_metadata(miRNA_file_path, miRNA_genes_column,
+                                           miRNA_pvalue_column, miRNA_pvalue_threshold)
+        if miRNA_df.empty:
+            raise ValueError("There are no genes with a miRNA profile.")
 
-        _hf.evaluate_metadata(miRNA_df , miRNA_pvalue_column , miRNA_genes_column)
+        metadata = _hf.metadata_by_gene(miRNA_df, miRNA_genes_column, miRNA_ID_column)
 
-        if miRNA_pvalue_threshold is None or not isinstance(miRNA_pvalue_threshold, (int, float)) or miRNA_pvalue_column is None:
-            genes_from_miRNA = miRNA_df[miRNA_genes_column].unique().tolist()
-        else:
-            if miRNA_pvalue_column is not None and miRNA_pvalue_column not in miRNA_df.columns:
-                raise KeyError(f'Column {miRNA_pvalue_column} not found in the miRNA dataframe.')
-            
-            try:
-                genes_from_miRNA = miRNA_df.loc[miRNA_df[miRNA_pvalue_column] < miRNA_pvalue_threshold][miRNA_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_miRNA) == 0:
-            raise ValueError('There are no genes with a miRNA profile')
-
-        if miRNA_ID_column is None:
-            raise KeyError(f'Please provide the column name with the miRNA IDs')
-        elif miRNA_ID_column is not None and miRNA_ID_column not in miRNA_df.columns:
-            raise KeyError(f'Column {miRNA_ID_column} not found in the miRNAs dataframe.')
-
-
-        miRNA_options = ['DEmiR target gene' , 'No DEmiR target gene']
-        color_to_miRNA = {miRNA : color for (miRNA , color) in zip(miRNA_options , _cs.colors_list)}
         print('Parsing input file...\n')
         parsed_out, all_genes = _hf.filter_kegg_pathways_genes(filepath=self.input_file_path,
                                                     sheet_name_paths=self.sheet_name_paths,
@@ -647,11 +489,11 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_with_miRNA_quantification(parsed_output=parsed_out , info=pathway_info , genes_from_miRNA=genes_from_miRNA , miRNA_df=miRNA_df , miRNA_genes_col = miRNA_genes_column , miRNA_id_col=miRNA_ID_column , compounds_list=self.compounds_list ,save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_with_miRNA_quantification(
+                parsed_out, pathway_info, metadata, self.compounds_list, self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 
     def dmps_per_gene(self, methylation_file_path: Union[str, Path], methylation_pvalue_column: Optional[str] = None, methylation_pvalue_threshold: Optional[float] = None, methylation_genes_column: str = "methylation_gene_symbol",
@@ -681,7 +523,6 @@ class Pipeline:
         
         print("Executing analysis : DMPs per gene...\n")
 
-        entry_dir = os.getcwd()        
         folder_of_input = self.find_file_folder()    
         if probes_to_cgs:
             analysis_extension = 'methylation_quantification_probe_correction'
@@ -689,51 +530,17 @@ class Pipeline:
         else:
             analysis_extension = 'methylation_quantification'
 
-        output_folder = self.make_output_folder(folder_of_input , analysis_extension)
+        output_folder = self.get_output_folder(folder_of_input , analysis_extension)
         print(f'Output folder is {output_folder}\n')
 
-        if methylation_file_path is not None or isinstance(methylation_file_path, (str , os.PathLike)):
-            try:
-                methylation_df = _hf.load_metadata(methylation_file_path)
-            except ValueError:
-                raise ValueError(f'Please provide a proper methylation file path')
+        methylation_df = _hf.load_metadata(methylation_file_path, methylation_genes_column,
+                                           methylation_pvalue_column, methylation_pvalue_threshold)
+        if methylation_df.empty:
+            raise ValueError("There are no genes with a methylation profile.")
 
-        _hf.evaluate_metadata(methylation_df , methylation_pvalue_column , methylation_genes_column)
+        metadata = _hf.metadata_by_gene(methylation_df, methylation_genes_column, methylation_probe_column,
+                                         probes_to_cgs=probes_to_cgs)
 
-        if methylation_pvalue_threshold is None or not isinstance(methylation_pvalue_threshold, (int, float)) or methylation_pvalue_column is None:
-            genes_from_methylation = methylation_df[methylation_genes_column].unique().tolist()
-        else:
-            if methylation_pvalue_column is not None and methylation_pvalue_column not in methylation_df.columns:
-                raise KeyError(f'Column {methylation_pvalue_column} not found in the methylation dataframe.')
-            
-            try:
-                genes_from_methylation = methylation_df.loc[methylation_df[methylation_pvalue_column] < methylation_pvalue_threshold][methylation_genes_column].unique().tolist()
-            except ValueError:
-                raise ValueError(f'Invalid value provided for pvalue_thresh. It should be a number.')
-
-        if len(genes_from_methylation) == 0:
-            raise ValueError('There are no genes with a genes_from_methylation profile')
-
-        if methylation_probe_column is None:
-            raise KeyError(f'Please provide the column name with the probe IDs.')
-        elif methylation_probe_column is not None and methylation_probe_column not in methylation_df.columns:
-            raise KeyError(f'Column {methylation_probe_column} not found in the methylation dataframe.')
-        else:
-            metadata_id_col = methylation_probe_column
-            methylation_df = methylation_df.drop_duplicates(subset=[metadata_id_col , methylation_genes_column] , keep='first')
-            if probes_to_cgs is True:
-                insert_new_column = 'unique_CG_quantification'
-                if insert_new_column in methylation_df.columns:
-                    raise KeyError(f'Could not insert unique probe column ({insert_new_column}). It already exists in the dataframe.')
-                else:
-                    methylation_df[insert_new_column] = methylation_df[methylation_probe_column].str.split("_").str[0]
-                    methylation_df = methylation_df.drop_duplicates(subset=[insert_new_column, methylation_genes_column] , keep='first')
-                    metadata_id_col = insert_new_column
-            elif probes_to_cgs is False:
-                print('Will not perform probe correction...\n')
-
-        methylation_options = ['DEG with DMP' , 'DEG without DMP']
-        color_to_methylation = { meth : color for (meth , color) in zip(methylation_options , _cs.colors_list)}
         print('Parsing input file...\n')
         parsed_out, all_genes = _hf.filter_kegg_pathways_genes(filepath=self.input_file_path,
                                                     sheet_name_paths=self.sheet_name_paths,
@@ -747,12 +554,9 @@ class Pipeline:
         print('Collecting pathway info...')
         pathway_info = _hf.collect_pathway_info(parsed_output=parsed_out)
         print('Finished collecting pathway info\n')
-        os.chdir(output_folder)
-        _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None)
-        print('Mapping pathways...\n')
-        _df.draw_KEGG_pathways_genes_with_methylation_quantification(parsed_output=parsed_out , info=pathway_info ,
-                                                                     genes_from_MM=genes_from_methylation , MM_df=methylation_df,
-                                                                     MM_genes_col = methylation_genes_column, MM_id_col=metadata_id_col,
-                                                                     compounds_list=self.compounds_list , save_to_eps=self.save_to_eps)
-        os.chdir(entry_dir)
+        with _hf.stage_output_folder(output_folder) as work_folder:
+            _hf.generate_pathways_per_gene_spreadsheet(gene_list=all_genes, pathway_dict=parsed_out , name_extension=None, output_folder=work_folder)
+            print('Mapping pathways...\n')
+            _df.draw_KEGG_pathways_genes_with_methylation_quantification(
+                parsed_out, pathway_info, metadata, self.compounds_list, self.save_to_eps, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')

@@ -45,6 +45,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.scripts]
+metaKEGG = "metaKEGG.cli:main"
+
 [build-system]
 requires = ["setuptools", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
