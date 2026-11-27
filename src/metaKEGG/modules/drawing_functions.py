@@ -1,4 +1,5 @@
 from copy import copy
+from io import BytesIO
 from pathlib import Path
 from shutil import copyfile
 
@@ -24,10 +25,16 @@ def read_kgml(pathway_id):
 
 def gene_cells(pathway, gene_symbol_KO, rectangles_only=False):
     """Split each original graphic horizontally into its corresponding genes."""
+    gene_order = list(gene_symbol_KO)
+    positions_by_ko = {}
+    for position, gene in enumerate(gene_order):
+        for ko in gene_symbol_KO[gene]:
+            positions_by_ko.setdefault(ko, []).append(position)
+
     for entry in pathway.orthologs:
         orthologs = {name.partition(":")[2] for name in entry.name.split()}
-        genes = [gene for gene, kopaths in gene_symbol_KO.items()
-                 if not orthologs.isdisjoint(kopaths)]
+        positions = {position for ko in orthologs for position in positions_by_ko.get(ko, ())}
+        genes = [gene_order[position] for position in sorted(positions)]
 
         # Keep the original graphics as a separate list while adding the subcells.
         for graphic in list(entry.graphics):
@@ -74,6 +81,26 @@ def input_gene_names(log2fc):
     return {gene.strip().upper(): gene for gene in log2fc}
 
 
+def expression_colors(path_data, transcripts=False):
+    """Prepare the input spelling and colors to use for each gene cell."""
+    log2fc = path_data["logFC_dict"]
+    secondary = path_data.get("logFC_secondary_dict", {}) if transcripts else {}
+    gene_values = list(log2fc.values())
+    values = gene_values + [value for group in secondary.values() for value in group]
+    cmap, vmin, vmax = _hf.generate_colorscale_map(values)
+    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+
+    gene_colors = {}
+    for gene, color in zip(log2fc, cmap(norm(gene_values))):
+        transcript_values = secondary.get(gene, ())
+        if len(transcript_values) > 1:
+            colors = [tuple(color) for color in cmap(norm(transcript_values))]
+        else:
+            colors = [tuple(color)]
+        gene_colors[gene.strip().upper()] = (gene, colors)
+    return gene_colors, (cmap, vmin, vmax)
+
+
 def highlight_compounds(pathway, compounds_list):
     selected = set(compounds_list)
     for entry in pathway.compounds:
@@ -99,8 +126,16 @@ def save_pathway(pathway, id, pathway_id, output_name, compounds_list, save_to_e
         save_to_eps=save_to_eps, output_folder=output_folder, **options)
 
 
-def draw_expression(parsed_output, info, compounds_list, save_to_eps, output_folder, transcripts=False):
+def draw_expression(parsed_output, info, compounds_list, save_to_eps, output_folder, transcripts=False, bulk=False):
     mapped_pathways = {}
+    bulk_colors = None
+    if bulk and parsed_output:
+        first_pathway = next(iter(parsed_output.values()))
+        bulk_colors, (cmap, vmin, vmax) = expression_colors(first_pathway)
+        with BytesIO() as pdf, BytesIO() as eps:
+            _hf.write_colorbars(pdf, cmap, vmin, vmax, eps_file=eps if save_to_eps else None)
+            bulk_colorbars = (pdf.getvalue(), eps.getvalue())
+
     with (
         pd.ExcelWriter(output_folder / "genes_per_cell.xlsx", engine="xlsxwriter") as writer,
         pd.ExcelWriter(output_folder / "genes_per_cell_input_format.xlsx", engine="xlsxwriter") as writer_input,
@@ -109,25 +144,25 @@ def draw_expression(parsed_output, info, compounds_list, save_to_eps, output_fol
             print(f'[{counter}/{len(parsed_output)}] {id} ({path_data["name"]})')
             pathway_id = info[id]["corresponding_KO"]
             pathway = read_kgml(pathway_id)
-            log2fc = path_data["logFC_dict"]
-            input_names = input_gene_names(log2fc)
-            secondary = path_data.get("logFC_secondary_dict", {}) if transcripts else {}
-            values = list(log2fc.values()) + [value for group in secondary.values() for value in group]
-            cmap, vmin, vmax = _hf.generate_colorscale_map(values)
-            norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+            if bulk_colors is None:
+                gene_colors, (cmap, vmin, vmax) = expression_colors(path_data, transcripts)
+                colorbar_options = {"cmap": cmap, "vmin": vmin, "vmax": vmax}
+            else:
+                gene_colors = bulk_colors
+                colorbar_options = {"colorbar_pages": bulk_colorbars}
 
             genes_per_cell = []
             genes_per_cell_input = []
             for entry, cell, gene, group in gene_cells(pathway, info[id]["gene_symbol_KO"], transcripts):
-                input_name = input_names.get(gene.strip().upper())
-                if input_name is None:
+                match = gene_colors.get(gene.strip().upper())
+                if match is None:
                     continue
-                transcript_values = secondary.get(input_name, [])
-                if len(transcript_values) > 1:
-                    color_transcripts(entry, cell, gene, [cmap(norm(value)) for value in transcript_values])
+                input_name, colors = match
+                if len(colors) > 1:
+                    color_transcripts(entry, cell, gene, colors)
                 else:
                     cell.name = gene
-                    cell.bgcolor = cmap(norm(log2fc[input_name]))
+                    cell.bgcolor = colors[0]
                 genes_per_cell.append((gene, group))
                 genes_per_cell_input.append((input_name, group))
 
@@ -135,12 +170,12 @@ def draw_expression(parsed_output, info, compounds_list, save_to_eps, output_fol
             _hf.generate_genes_per_cell_spreadsheet(writer_input, genes_per_cell_input, id)
             mapped_pathways[id] = {"name": path_data["name"], "genes": [gene for gene, _ in genes_per_cell_input]}
             save_pathway(pathway, id, pathway_id, _hf.file_naming_scheme(path_data["name"]), compounds_list,
-                         save_to_eps, output_folder, cmap=cmap, vmin=vmin, vmax=vmax)
+                         save_to_eps, output_folder, **colorbar_options)
     return mapped_pathways
 
 
-def draw_KEGG_pathways_genes(parsed_output, info, compounds_list, save_to_eps, output_folder=Path(".")):
-    return draw_expression(parsed_output, info, compounds_list, save_to_eps, output_folder)
+def draw_KEGG_pathways_genes(parsed_output, info, compounds_list, save_to_eps, output_folder=Path("."), bulk=False):
+    return draw_expression(parsed_output, info, compounds_list, save_to_eps, output_folder, bulk=bulk)
 
 
 def draw_KEGG_pathways_transcripts(parsed_output, info, compounds_list, save_to_eps, output_folder=Path(".")):

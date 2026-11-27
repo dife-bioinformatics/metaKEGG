@@ -1,6 +1,7 @@
 import asyncio
 from io import StringIO
 from pathlib import Path
+from unittest.mock import Mock
 
 from Bio.KEGG.KGML import KGML_parser
 from PyPDF2 import PdfReader
@@ -110,6 +111,43 @@ def test_bulk_report_uses_mapped_genes(tmp_path):
     genes = pd.read_excel(tmp_path / "output" / "pathways_per_gene.xlsx").set_index("Gene")
     assert genes.loc["EXAMPLEA", "Number of pathways"] == 1
     assert genes.loc["GeneWithoutKeggEntry", "Number of pathways"] == 0
+
+
+def test_bulk_prepares_one_color_scale_and_exports_it_for_each_pathway(tmp_path, monkeypatch):
+    workbook = tmp_path / "bulk.xlsx"
+    with pd.ExcelWriter(workbook) as writer:
+        pd.DataFrame({"Term": ["mmu04932:First", "mmu04933:Second"]}).to_excel(
+            writer, sheet_name="pathways", index=False)
+        pd.DataFrame({"gene_symbol": ["EXAMPLEA", "ExampleB"], "logFC": [-1, 2]}).to_excel(
+            writer, sheet_name="gene_metrics", index=False)
+
+    prepare_colors = Mock(wraps=df.expression_colors)
+    write_colorbars = Mock(wraps=hf.write_colorbars)
+    monkeypatch.setattr(df, "expression_colors", prepare_colors)
+    monkeypatch.setattr(hf, "write_colorbars", write_colorbars)
+
+    output = tmp_path / "output"
+    Pipeline(workbook, output_folder_name=output, save_to_eps=True).bulk_rnaseq_mapping()
+
+    prepare_colors.assert_called_once()
+    write_colorbars.assert_called_once()
+    first_eps = (output / "mmu04932_First_colorbar.eps").read_bytes()
+    assert first_eps.startswith(b"%!PS")
+    assert (output / "mmu04933_Second_colorbar.eps").read_bytes() == first_eps
+    assert len(PdfReader(output / "mmu04932_First.pdf").pages) == 4
+    assert len(PdfReader(output / "mmu04933_Second.pdf").pages) == 4
+
+
+def test_ortholog_lookup_preserves_gene_order_and_deduplicates_multiple_ko_links():
+    pathway = KGML_parser.read(StringIO(
+        '<pathway name="path:ko04932" org="ko" number="04932" title="Test">'
+        '<entry id="1" name="ko:K00002 ko:K00001" type="ortholog">'
+        '<graphics name="" type="rectangle" x="30" y="10" width="30" height="8"/>'
+        '</entry></pathway>'
+    ))
+    mapping = {"First": {"K00001"}, "Second": {"K00001", "K00002"}, "Third": {"K00002"}}
+    cells = [(gene, cell.x, cell.width) for _, cell, gene, _ in df.gene_cells(pathway, mapping)]
+    assert cells == [("First", 20, 10), ("Second", 30, 10), ("Third", 40, 10)]
 
 
 def test_transcript_bands_keep_each_original_cell():

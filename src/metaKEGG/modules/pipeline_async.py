@@ -447,7 +447,8 @@ class PipelineAsync:
         print('Finished collecting pathway info\n')
         with _hf.stage_output_folder(output_folder) as work_folder:
             print('Mapping pathways...\n')
-            mapped_pathways = _df.draw_KEGG_pathways_genes(parsed_output=parsed_out , info=pathway_info , compounds_list=self.compounds_list , save_to_eps=self.save_to_eps, output_folder=work_folder)
+            mapped_pathways = _df.draw_KEGG_pathways_genes(
+                parsed_out, pathway_info, self.compounds_list, self.save_to_eps, output_folder=work_folder, bulk=True)
             _hf.generate_pathways_per_gene_spreadsheet(all_genes, mapped_pathways, output_folder=work_folder)
         print(f'Done! \nOutput files are located in {output_folder}')
 

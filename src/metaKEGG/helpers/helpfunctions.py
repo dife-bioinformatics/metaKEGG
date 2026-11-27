@@ -174,13 +174,42 @@ def stage_output_folder(path):
         work_folder.rename(path)
 
 
+def write_colorbars(output, cmap, vmin=None, vmax=None, cmap_label=None, bin_labels=None, eps_file=None):
+    """Write the vertical and horizontal colorbar pages, with an optional vertical EPS."""
+    if bin_labels is None:
+        norm = Normalize(vmin=vmin, vmax=vmax)
+    else:
+        norm = BoundaryNorm(range(len(bin_labels) + 1), cmap.N)
+    label = cmap_label or r"$\mathrm{log}_2(\mathrm{FC})$"
+
+    with PdfPages(output) as pdf:
+        for orientation, size in (("vertical", (1, 12)), ("horizontal", (12, 1))):
+            fig, ax = plt.subplots(figsize=size)
+            try:
+                colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=norm),
+                                        cax=ax, orientation=orientation)
+                if orientation == "vertical":
+                    colorbar.ax.set_ylabel(label, rotation=270, labelpad=20, fontsize=20)
+                else:
+                    colorbar.ax.set_xlabel(label, labelpad=10, fontsize=20)
+                colorbar.ax.tick_params(labelsize=16)
+                if bin_labels is not None:
+                    colorbar.set_ticks(np.arange(len(bin_labels)) + 0.5, labels=bin_labels)
+                    colorbar.ax.tick_params(length=0)
+                pdf.savefig(fig, bbox_inches="tight", dpi=300)
+                if eps_file is not None and orientation == "vertical":
+                    fig.savefig(eps_file, format="eps", bbox_inches="tight", pad_inches=0)
+            finally:
+                plt.close(fig)
+
+
 def compile_and_write_output_files(id, pathway_id, output_name, cmap_label=None,
                                    color_legend=None, cmap=None, vmin=None, vmax=None,
                                    save_to_eps=False, with_dist_plot=False, bin_labels=None,
-                                   output_folder=pathlib.Path(".")):
+                                   output_folder=pathlib.Path("."), colorbar_pages=None):
     """Combine the rendered map, reference image, legend or colorbars, and optional histograms."""
-    if (color_legend is None) == (cmap is None):
-        raise ValueError("Provide either a color legend or a colormap.")
+    if sum(option is not None for option in (color_legend, cmap, colorbar_pages)) != 1:
+        raise ValueError("Provide one color legend, colormap, or set of colorbar pages.")
 
     with requests.get(f"https://rest.kegg.jp/get/{id}/image", timeout=30) as response:
         response.raise_for_status()
@@ -211,32 +240,14 @@ def compile_and_write_output_files(id, pathway_id, output_name, cmap_label=None,
                     fig.savefig(f"{file_stem}_legend.eps", bbox_inches="tight", pad_inches=0)
             finally:
                 plt.close(fig)
+        elif colorbar_pages is None:
+            eps_file = f"{file_stem}_colorbar.eps" if save_to_eps else None
+            write_colorbars(legend_pdf, cmap, vmin, vmax, cmap_label, bin_labels, eps_file)
         else:
-            if bin_labels is None:
-                norm = Normalize(vmin=vmin, vmax=vmax)
-            else:
-                norm = BoundaryNorm(range(len(bin_labels) + 1), cmap.N)
-            label = cmap_label or r"$\mathrm{log}_2(\mathrm{FC})$"
-
-            with PdfPages(legend_pdf) as pdf:
-                for orientation, size in (("vertical", (1, 12)), ("horizontal", (12, 1))):
-                    fig, ax = plt.subplots(figsize=size)
-                    try:
-                        colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=norm),
-                                                cax=ax, orientation=orientation)
-                        if orientation == "vertical":
-                            colorbar.ax.set_ylabel(label, rotation=270, labelpad=20, fontsize=20)
-                        else:
-                            colorbar.ax.set_xlabel(label, labelpad=10, fontsize=20)
-                        colorbar.ax.tick_params(labelsize=16)
-                        if bin_labels is not None:
-                            colorbar.set_ticks(np.arange(len(bin_labels)) + 0.5, labels=bin_labels)
-                            colorbar.ax.tick_params(length=0)
-                        pdf.savefig(fig, bbox_inches="tight", dpi=300)
-                        if save_to_eps and orientation == "vertical":
-                            fig.savefig(f"{file_stem}_colorbar.eps", bbox_inches="tight", pad_inches=0)
-                    finally:
-                        plt.close(fig)
+            colorbar_pdf, colorbar_eps = colorbar_pages
+            legend_pdf.write(colorbar_pdf)
+            if save_to_eps:
+                pathlib.Path(f"{file_stem}_colorbar.eps").write_bytes(colorbar_eps)
 
         writer = PyPDF2.PdfWriter()
         pdf_files = [map_pdf, reference_pdf, legend_pdf]
