@@ -1,5 +1,8 @@
 [![Stars](https://img.shields.io/github/stars/dife-bioinformatics/metaKEGG?style=flat&logo=GitHub&color=yellow)](https://github.com/dife-bioinformatics/metaKEGG)
 [![PyPI](https://img.shields.io/pypi/v/metaKEGG?logo=PyPI)](https://pypi.org/project/metaKEGG)
+[![Supported Python versions](https://img.shields.io/pypi/pyversions/metaKEGG?logo=python&logoColor=white)](https://pypi.org/project/metaKEGG/)
+[![AGPL-3.0 license](https://img.shields.io/github/license/dife-bioinformatics/metaKEGG)](https://github.com/dife-bioinformatics/metaKEGG/blob/master/LICENSE)
+[![Open the metaKEGG web app](https://img.shields.io/badge/Web%20app-open-00695c)](https://metakegg.apps.dzd-ev.org/)
 
 
 # `metaKEGG`
