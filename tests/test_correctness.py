@@ -1,23 +1,26 @@
 import asyncio
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from Bio.KEGG.KGML import KGML_parser
 from PyPDF2 import PdfReader
 import pandas as pd
 import pytest
+from requests import Response, Timeout
 
 from src.metaKEGG import Pipeline, PipelineAsync
 from src.metaKEGG.helpers import helpfunctions as hf
+from src.metaKEGG.helpers import kegg_client
 from src.metaKEGG.modules import drawing_functions as df
 from src.metaKEGG.modules.colorscale import colors_list
 
 
-def write_workbook(path, genes, bulk=False):
-    pathways = {"Term": ["mmu04932:Example: pathway"]}
+def write_workbook(path, genes, bulk=False, terms=None, count=2, pvalue=0.01):
+    pathways = {"Term": terms or ["mmu04932:Example: pathway"]}
     if not bulk:
-        pathways.update(Category="KEGG_PATHWAY", Count=2, PValue=0.01,
+        pathways.update(Category="KEGG_PATHWAY", Count=count, PValue=pvalue,
                         Benjamini=0.02, Genes="ExampleA,ExampleB")
     with pd.ExcelWriter(path) as writer:
         pd.DataFrame(pathways).to_excel(writer, sheet_name="pathways", index=False)
@@ -41,15 +44,18 @@ def test_failed_render_preserves_working_directory(tmp_path, monkeypatch):
     assert not list(tmp_path.glob(".metakegg-*"))
 
 
-def test_existing_results_are_preserved(tmp_path):
+def test_existing_results_are_preserved(tmp_path, monkeypatch):
     output = tmp_path / "output"
     output.mkdir()
     existing_result = output / "previous.pdf"
     existing_result.write_text("previous results")
+    fetch = Mock(side_effect=AssertionError("An occupied output folder should block downloads"))
+    monkeypatch.setattr(kegg_client, "fetch", fetch)
 
     with pytest.raises(FileExistsError, match="already in use"):
         Pipeline("../examples/single_input_genes.xlsx", output_folder_name=output).gene_expression()
     assert existing_result.read_text() == "previous results"
+    fetch.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -81,18 +87,83 @@ async def test_filtered_metadata_counts_match_the_ids(analysis, tmp_path):
 
 
 def test_kegg_parser_keeps_all_orthologs_and_rejects_a_missing_reference(monkeypatch):
-    def records(pathway_id):
+    def records(url, pathway_id, asset):
         if pathway_id == "mmu00002":
-            return StringIO("ENTRY       mmu00002\n///")
-        return StringIO("KO_PATHWAY  ko00001\n"
-                        "GENE        123 ExampleA; description; more [KO:K00001 K00002] [KO:K00003]\n///")
+            return b"ENTRY       mmu00002\n///"
+        return (b"KO_PATHWAY  ko00001\n"
+                b"GENE        123 ExampleA; description; more [KO:K00001 K00002] [KO:K00003]\n///")
 
-    monkeypatch.setattr(hf.REST, "kegg_get", records)
+    monkeypatch.setattr(kegg_client, "fetch", records)
     assert hf.read_pathway_info("mmu00001")["gene_symbol_KO"] == {
         "ExampleA": {"K00001", "K00002", "K00003"},
     }
     with pytest.raises(ValueError, match="mmu00002"):
         hf.collect_pathway_info(["mmu00001", "mmu00002"])
+
+
+def test_kegg_retries_temporary_errors_and_honors_retry_after(monkeypatch):
+    unavailable = Response()
+    unavailable.status_code = 503
+    unavailable.headers["Retry-After"] = "2"
+    unavailable._content_consumed = True
+    available = Response()
+    available.status_code = 200
+    available._content = b"ok"
+    available._content_consumed = True
+    request = Mock(side_effect=[Timeout("timed out"), unavailable, available])
+    sleep = Mock()
+    monkeypatch.setattr(kegg_client.requests, "get", request)
+    monkeypatch.setattr(kegg_client, "time", SimpleNamespace(sleep=sleep))
+
+    assert kegg_client.fetch(f"{kegg_client.KEGG_GET}/mmu04932", "mmu04932", "pathway record") == b"ok"
+    assert [call.kwargs["timeout"] for call in request.call_args_list] == [(5, 30)] * 3
+    assert [call.args[0] for call in sleep.call_args_list] == [0.5, 2]
+
+
+def test_kegg_reports_a_missing_kgml_without_retrying(monkeypatch):
+    missing = Response()
+    missing.status_code = 404
+    missing._content_consumed = True
+    request = Mock(return_value=missing)
+    monkeypatch.setattr(kegg_client.requests, "get", request)
+
+    with pytest.raises(RuntimeError, match=r"KGML.*ko04932.*404"):
+        df.read_kgml("ko04932")
+    request.assert_called_once()
+
+
+def test_background_is_removed_even_if_drawing_fails(tmp_path):
+    url = "https://www.kegg.jp/kegg/pathway/ko/ko04932.png"
+    pathway = SimpleNamespace(image=url)
+    with pytest.raises(RuntimeError, match="draw failed"):
+        with df.pathway_background(pathway, "ko04932", tmp_path):
+            image = Path(pathway.image)
+            assert image.is_file() and image.is_relative_to(tmp_path)
+            raise RuntimeError("draw failed")
+    assert pathway.image == url
+    assert not image.exists()
+    assert not list(tmp_path.glob(".background-*"))
+
+
+@pytest.mark.parametrize(("column", "values"), [("Count", {"count": "two"}), ("PValue", {"pvalue": 1.5})])
+def test_invalid_pathway_number_names_the_worksheet_and_row(tmp_path, monkeypatch, column, values):
+    workbook = tmp_path / "invalid-pathways.xlsx"
+    write_workbook(workbook, [("ExampleA", 1)], **values)
+    fetch = Mock(side_effect=AssertionError("Invalid pathway data should block downloads"))
+    monkeypatch.setattr(kegg_client, "fetch", fetch)
+    with pytest.raises(ValueError, match=fr"invalid-pathways.xlsx.*sheet 'pathways', row 2.*'{column}'"):
+        Pipeline(workbook).gene_expression()
+    fetch.assert_not_called()
+
+
+def test_conflicting_bulk_pathways_report_both_rows(tmp_path, monkeypatch):
+    workbook = tmp_path / "duplicates.xlsx"
+    write_workbook(workbook, [("ExampleA", 1)], bulk=True, terms=["mmu04932:First", "mmu04932:Second"])
+    fetch = Mock(side_effect=AssertionError("Conflicting rows should block downloads"))
+    monkeypatch.setattr(kegg_client, "fetch", fetch)
+    with pytest.raises(ValueError, match=r"row 3.*conflicts.*row 2.*mmu04932"):
+        Pipeline(workbook).bulk_rnaseq_mapping()
+    fetch.assert_not_called()
 
 
 def test_exact_intervention_membership():

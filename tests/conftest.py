@@ -1,4 +1,4 @@
-from io import StringIO
+from io import BytesIO
 from pathlib import Path
 import shutil
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -8,7 +8,7 @@ from PIL import Image
 import pytest
 from requests import Response
 
-from src.metaKEGG.helpers import helpfunctions as hf
+from src.metaKEGG.helpers import kegg_client
 
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -27,11 +27,11 @@ def example_directory(tmp_path, monkeypatch):
 
 
 @pytest.fixture(scope="session")
-def kegg_responses(tmp_path_factory):
-    directory = tmp_path_factory.mktemp("kegg")
-    image_path = directory / "map.png"
-    Image.new("RGB", (900, 850), "white").save(image_path)
-    image = image_path.read_bytes()
+def kegg_responses():
+    with BytesIO() as bitmap:
+        Image.new("RGB", (900, 850), "white").save(bitmap, format="PNG")
+        image = bitmap.getvalue()
+    background_url = "https://www.kegg.jp/kegg/pathway/ko/ko04932.png"
 
     symbols = {}
     for file in sorted(EXAMPLES.glob("*.xlsx")):
@@ -43,7 +43,7 @@ def kegg_responses(tmp_path_factory):
                         symbols.setdefault(gene.upper(), gene)
     genes = ["ExampleA", "ExampleB", *symbols.values()]
     kgml = Element("pathway", name="path:ko04932", org="ko", number="04932",
-                   title="Offline fixture", image=str(image_path))
+                   title="Offline fixture", image=background_url)
     records = ["ENTRY       mmu04932", "KO_PATHWAY  ko04932"]
     for i, gene in enumerate(genes, 1):
         ortholog = f"K{i:05d}"
@@ -56,25 +56,28 @@ def kegg_responses(tmp_path_factory):
         entry = SubElement(kgml, "entry", id=str(i), name=f"cpd:{compound}", type="compound")
         SubElement(entry, "graphics", name=compound, type="circle", x="20", y="20",
                    width="8", height="8", fgcolor="#000000", bgcolor="#ffffff")
-    flat_file = "\n".join([*records, "///"])
-    kgml_file = tostring(kgml, encoding="unicode")
+    flat_file = "\n".join([*records, "///"]).encode()
+    kgml_file = tostring(kgml, encoding="utf-8")
 
-    def kegg_get(pathway, option=None):
-        return StringIO(kgml_file if option == "kgml" else flat_file)
-
-    def get_image(url, timeout):
-        assert url.startswith("https://rest.kegg.jp/")
+    def get_kegg(url, timeout):
+        assert timeout == (5, 30)
+        assert url.startswith(f"{kegg_client.KEGG_GET}/") or url == background_url
+        if url.endswith("/kgml"):
+            content = kgml_file
+        elif url.endswith("/image") or url == background_url:
+            content = image
+        else:
+            content = flat_file
         response = Response()
         response.status_code = 200
-        response._content = image
+        response._content = content
         response._content_consumed = True
         return response
 
-    return kegg_get, get_image
+    return get_kegg
 
 
 @pytest.fixture(autouse=True)
 def offline_kegg(monkeypatch, kegg_responses):
-    kegg_get, get_image = kegg_responses
-    monkeypatch.setattr(hf.REST, "kegg_get", kegg_get)
-    monkeypatch.setattr(hf.requests, "get", get_image)
+    monkeypatch.setattr(kegg_client.requests, "get", kegg_responses)
+    monkeypatch.setattr(kegg_client, "_pace_request", lambda: None)

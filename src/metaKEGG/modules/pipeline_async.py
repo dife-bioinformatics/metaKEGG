@@ -52,7 +52,7 @@ class PipelineAsync:
         name = self.output_folder_name or f"draw_KEGG_{today}_{analysis_extension}"
         if self.folder_extension is not None:
             name = f"{name}_{self.folder_extension}"
-        return folder_path / name
+        return _hf.check_output_folder(folder_path / name)
 
     async def gene_expression(self, benjamini_threshold: Optional[float] = None, count_threshold: Optional[int] = 2 , pathway_pvalue_threshold: Optional[float] = None):
         """

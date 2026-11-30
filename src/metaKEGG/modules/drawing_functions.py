@@ -1,10 +1,12 @@
+from contextlib import contextmanager
 from copy import copy
 from io import BytesIO
 from pathlib import Path
 from shutil import copyfile
+from tempfile import TemporaryDirectory
+from xml.etree.ElementTree import ParseError
 
 from Bio.Graphics.KGML_vis import KGMLCanvas
-from Bio.KEGG import REST
 from Bio.KEGG.KGML import KGML_parser
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
@@ -15,12 +17,39 @@ import pandas as pd
 
 from ..config import dark_gray, gray, lipid_yellow, white
 from ..helpers import helpfunctions as _hf
+from ..helpers import kegg_client
 from .colorscale import colors_list as metadata_colors
 
 
 def read_kgml(pathway_id):
-    with REST.kegg_get(pathway_id, "kgml") as pathway_file:
-        return KGML_parser.read(pathway_file)
+    data = kegg_client.fetch(f"{kegg_client.KEGG_GET}/{pathway_id}/kgml", pathway_id, "KGML")
+    try:
+        return KGML_parser.read(BytesIO(data))
+    except (ParseError, ValueError, KeyError) as error:
+        raise ValueError(f"KEGG returned invalid KGML for pathway '{pathway_id}': {error}") from error
+
+
+@contextmanager
+def pathway_background(pathway, pathway_id, output_folder):
+    """Make the background image local for Biopython and clean it up after drawing."""
+    url = pathway.image
+    if not url:
+        raise ValueError(f"KGML for KEGG pathway '{pathway_id}' has no background image.")
+    if not url.startswith(("http://", "https://")):
+        if not Path(url).is_file():
+            raise ValueError(f"Invalid background image path for KEGG pathway '{pathway_id}': {url}")
+        yield
+        return
+    https_url = url.replace("http://", "https://", 1) if url.startswith("http://") else url
+    data = kegg_client.fetch_image(https_url, pathway_id, "map background")
+    with TemporaryDirectory(prefix=".background-", dir=output_folder) as directory:
+        image_path = Path(directory) / "background.png"
+        image_path.write_bytes(data)
+        pathway.image = str(image_path)
+        try:
+            yield
+        finally:
+            pathway.image = url
 
 
 def gene_cells(pathway, gene_symbol_KO, rectangles_only=False):
@@ -116,9 +145,10 @@ def highlight_compounds(pathway, compounds_list):
 
 def save_pathway(pathway, id, pathway_id, output_name, compounds_list, save_to_eps, output_folder, **options):
     highlight_compounds(pathway, compounds_list)
-    cnvs = KGMLCanvas(pathway, import_imagemap=True, fontsize=9)
     annotated_map = output_folder / f"{pathway_id}.pdf"
-    cnvs.draw(str(annotated_map))
+    with pathway_background(pathway, pathway_id, output_folder):
+        cnvs = KGMLCanvas(pathway, import_imagemap=True, fontsize=9)
+        cnvs.draw(str(annotated_map))
     if save_to_eps:
         copyfile(annotated_map, output_folder / f"{id}_{output_name}_map.pdf")
     _hf.compile_and_write_output_files(

@@ -2,7 +2,6 @@ from contextlib import ExitStack, contextmanager
 from tempfile import TemporaryDirectory
 from reportlab.lib.utils import ImageReader
 import numpy as np
-from Bio.KEGG import REST
 from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
@@ -11,10 +10,9 @@ from matplotlib.colors import BoundaryNorm, Normalize
 import matplotlib.colors as mcolors
 import pandas as pd
 import os
-import time
+from numbers import Integral, Real
 from matplotlib.backends.backend_pdf import PdfPages
 import PyPDF2
-import requests
 import PIL.Image
 from io import BytesIO
 from reportlab.pdfgen import canvas
@@ -24,6 +22,7 @@ import pathlib
 import re
 
 from ..config import csv_suffixes, tsv_suffixes, excel_suffixes
+from . import kegg_client
 
 def get_colors_from_colorscale(colorscale_list, how_many=None , skip=None):
     """
@@ -106,8 +105,11 @@ def file_naming_scheme(input_data, id=None):
 
 def read_pathway_info(pathway_id):
     """Read the reference pathway and all KO links for each gene symbol."""
-    with REST.kegg_get(pathway_id) as pathway_file:
-        record = pathway_file.read()
+    data = kegg_client.fetch(f"{kegg_client.KEGG_GET}/{pathway_id}", pathway_id, "pathway record")
+    try:
+        record = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"KEGG returned an invalid pathway record for '{pathway_id}'.") from error
 
     section = None
     corresponding_KO = None
@@ -140,27 +142,28 @@ def read_pathway_info(pathway_id):
 
 
 def collect_pathway_info(parsed_output):
-    pathway_genes = {}
-    for pathway in parsed_output:
-        pathway_genes[pathway] = read_pathway_info(pathway)
-        time.sleep(0.5)
-    return pathway_genes
+    return {pathway: read_pathway_info(pathway) for pathway in parsed_output}
 
 
 async def collect_pathway_info_async(parsed_output):
     pathway_genes = {}
     for pathway in parsed_output:
-        pathway_genes[pathway] = read_pathway_info(pathway)
-        await asyncio.sleep(0.5)
+        pathway_genes[pathway] = await asyncio.to_thread(read_pathway_info, pathway)
     return pathway_genes
+
+
+def check_output_folder(path):
+    """Check that the requested destination is new or empty."""
+    path = pathlib.Path(path)
+    if path.is_symlink() or (path.exists() and (not path.is_dir() or any(path.iterdir()))):
+        raise FileExistsError(f"Output path '{path}' is already in use. Choose a different output folder.")
+    return path
 
 
 @contextmanager
 def stage_output_folder(path):
     """Publish a completed run to a new or empty output directory."""
-    path = pathlib.Path(path)
-    if path.is_symlink() or (path.exists() and (not path.is_dir() or any(path.iterdir()))):
-        raise FileExistsError(f"Output path '{path}' is already in use. Choose a different output folder.")
+    path = check_output_folder(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     with TemporaryDirectory(prefix=".metakegg-", dir=path.parent) as temporary_dir:
@@ -211,9 +214,7 @@ def compile_and_write_output_files(id, pathway_id, output_name, cmap_label=None,
     if sum(option is not None for option in (color_legend, cmap, colorbar_pages)) != 1:
         raise ValueError("Provide one color legend, colormap, or set of colorbar pages.")
 
-    with requests.get(f"https://rest.kegg.jp/get/{id}/image", timeout=30) as response:
-        response.raise_for_status()
-        image_data = response.content
+    image_data = kegg_client.fetch_image(f"{kegg_client.KEGG_GET}/{id}/image", id, "reference image")
 
     map_file = output_folder / f"{pathway_id}.pdf"
     hist_file = output_folder / f"{id}_per_gene_hist.pdf"
@@ -273,7 +274,7 @@ def read_gene_metrics(filepath, sheet_name, genes_column, log2fc_column):
 
     symbols = table[genes_column].dropna().astype(str).str.strip()
     symbols = symbols.loc[symbols != ""]
-    scores = pd.to_numeric(table.loc[symbols.index, log2fc_column], errors="raise")
+    scores = numeric_values(table.loc[symbols.index, log2fc_column], filepath, sheet_name)
 
     metrics = {}
     for gene, score in zip(symbols, scores):
@@ -283,41 +284,104 @@ def read_gene_metrics(filepath, sheet_name, genes_column, log2fc_column):
     return metrics, symbols.unique().tolist()
 
 
-def parse_pathway_term(term):
+def row_location(filepath, sheet_name, index):
+    sheet = f", sheet '{sheet_name}'" if sheet_name is not None else ""
+    return f"'{filepath}'{sheet}, row {index + 2}"
+
+
+def numeric_values(column, filepath, sheet_name=None, probability=False):
+    values = pd.to_numeric(column, errors="coerce")
+    valid_types = column.map(lambda value: isinstance(value, (str, Real)) and not isinstance(value, (bool, np.bool_)))
+    invalid = column.notna() & (~np.isfinite(values) | ~valid_types)
+    expected = "a finite number"
+    if probability:
+        invalid |= column.notna() & ~values.between(0, 1)
+        expected = "a number between 0 and 1"
+    if invalid.any():
+        index = invalid[invalid].index[0]
+        location = row_location(filepath, sheet_name, index)
+        raise ValueError(f"{location} has {column.loc[index]!r} in '{column.name}'. Expected {expected}.")
+    return values
+
+
+def parse_pathway_term(term, location):
     if not isinstance(term, str):
-        raise ValueError(f"Invalid KEGG pathway term: {term!r}.")
+        raise ValueError(f"{location} has an invalid KEGG pathway term {term!r}.")
     id, _, name = term.partition(":")
     id = id.strip()
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{0,7}[0-9]{5}", id):
-        raise ValueError(f"Invalid KEGG pathway identifier '{id}'.")
+        raise ValueError(f"{location} has an invalid KEGG pathway identifier '{id}'.")
     return id, name.strip() or id
+
+
+def duplicate_pathway(pathway_id, values, location, seen):
+    if pathway_id in seen:
+        previous_values, previous_location = seen[pathway_id]
+        if values != previous_values:
+            raise ValueError(f"{location} conflicts with {previous_location} for KEGG pathway '{pathway_id}'.")
+        return True
+    seen[pathway_id] = (values, location)
+    return False
+
+
+def validate_probability_threshold(value, name):
+    if value is not None and (isinstance(value, (bool, np.bool_)) or
+                              not isinstance(value, Real) or not 0 <= value <= 1):
+        raise ValueError(f"{name} must be between 0 and 1.")
 
 
 def filter_kegg_pathways_genes(filepath, sheet_name_paths, sheet_name_genes, genes_column, log2fc_column,
                               count_threshold, benjamini_threshold, raw_pvalue_threshold,
                               number_interventions=1, name_interventions=None):
     """Read DAVID pathway results and collect the scores for qualifying pathways."""
+    if count_threshold is not None and (isinstance(count_threshold, (bool, np.bool_)) or
+                                        not isinstance(count_threshold, Integral) or count_threshold < 0):
+        raise ValueError("The pathway count threshold must be a nonnegative integer.")
+    validate_probability_threshold(benjamini_threshold, "The Benjamini-Hochberg threshold")
+    validate_probability_threshold(raw_pvalue_threshold, "The raw pathway p-value threshold")
+
     table = pd.read_excel(filepath, sheet_name=sheet_name_paths)
     required = {"Category", "Term", "Count", "Genes", "PValue", "Benjamini"}
     missing = required.difference(table.columns)
     if missing:
         raise ValueError(f"Missing columns in sheet '{sheet_name_paths}': {', '.join(sorted(missing))}.")
     metrics, all_genes = read_gene_metrics(filepath, sheet_name_genes, genes_column, log2fc_column)
-    kegg_pathways = table.loc[table["Category"] == "KEGG_PATHWAY"]
+    kegg_pathways = table.loc[table["Category"] == "KEGG_PATHWAY"].copy()
+    thresholds = {"Count": count_threshold, "PValue": raw_pvalue_threshold, "Benjamini": benjamini_threshold}
+    for column, threshold in thresholds.items():
+        numbers = numeric_values(kegg_pathways[column], filepath, sheet_name_paths, probability=column != "Count")
+        if column == "Count":
+            invalid = numbers.notna() & ((numbers < 0) | (numbers % 1 != 0))
+            if invalid.any():
+                location = row_location(filepath, sheet_name_paths, invalid[invalid].index[0])
+                raise ValueError(f"{location} must contain a nonnegative integer in 'Count'.")
+        if threshold is not None and numbers.isna().any():
+            location = row_location(filepath, sheet_name_paths, numbers[numbers.isna()].index[0])
+            raise ValueError(f"{location} is missing '{column}' required by the selected threshold.")
+        kegg_pathways[column] = numbers
 
     print(f"Will use thresholds:\nMinimum number of genes in pathway : {count_threshold} (included)\n"
           f"pathway raw pvalue : {raw_pvalue_threshold}\npathway Benjamini-Hochberg : {benjamini_threshold}\n")
 
     results = {}
-    for _, row in kegg_pathways.iterrows():
-        pathway_id, pathway_name = parse_pathway_term(row["Term"])
+    seen = {}
+    for index, row in kegg_pathways.iterrows():
+        location = row_location(filepath, sheet_name_paths, index)
+        pathway_id, pathway_name = parse_pathway_term(row["Term"], location)
+        genes_cell = row["Genes"]
+        if pd.notna(genes_cell) and not isinstance(genes_cell, str):
+            raise ValueError(f"{location} must contain a comma-separated list in 'Genes'.")
+        genes = [gene.strip() for gene in genes_cell.split(",") if gene.strip()] if pd.notna(genes_cell) else []
+        identity = (pathway_name, [gene.upper() for gene in genes],
+                    *(row[column] if pd.notna(row[column]) else None for column in thresholds))
+        if duplicate_pathway(pathway_id, identity, location, seen):
+            continue
         if ((count_threshold is not None and not row["Count"] >= count_threshold)
                 or (raw_pvalue_threshold is not None and not row["PValue"] <= raw_pvalue_threshold)
                 or (benjamini_threshold is not None and not row["Benjamini"] <= benjamini_threshold)):
             print(f"Pathway {pathway_name} did not pass the selected thresholds. Skipping.")
             continue
-        genes = [gene.strip() for gene in row["Genes"].split(",") if gene.strip()] if pd.notna(row["Genes"]) else []
-        genes_upper = [gene.upper() for gene in genes]
+        genes_upper = identity[1]
         scores = {}
         secondary = {}
         for gene, key in zip(genes, genes_upper):
@@ -346,8 +410,12 @@ def parse_bulk_kegg_pathway_file(filepath, sheet_name_paths, sheet_name_genes, g
     scores = {gene: max(values, key=abs) for gene, values in metrics.values()}
 
     results = {}
-    for term in table["Term"]:
-        pathway_id, pathway_name = parse_pathway_term(term)
+    seen = {}
+    for index, term in table["Term"].items():
+        location = row_location(filepath, sheet_name_paths, index)
+        pathway_id, pathway_name = parse_pathway_term(term, location)
+        if duplicate_pathway(pathway_id, pathway_name, location, seen):
+            continue
         results[pathway_id] = {"name": pathway_name, "genes": all_genes, "logFC_dict": scores,
                                "intervention_number": number_interventions, "intervention_name": name_interventions}
     return results, all_genes
@@ -435,9 +503,8 @@ def load_metadata(filepath, genes_column, pval_column=None, threshold=None):
     if threshold is not None:
         if pval_column is None:
             raise ValueError("Please provide a p-value column when setting a metadata threshold.")
-        if not isinstance(threshold, (int, float)) or not 0 <= threshold <= 1:
-            raise ValueError("The metadata p-value threshold must be between 0 and 1.")
-        pvalues = pd.to_numeric(metadata[pval_column], errors="raise")
+        validate_probability_threshold(threshold, "The metadata p-value threshold")
+        pvalues = numeric_values(metadata[pval_column], filepath, probability=True)
         metadata = metadata.loc[pvalues < threshold]
 
     metadata = metadata.dropna(subset=[genes_column]).copy()
