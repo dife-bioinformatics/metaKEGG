@@ -30,11 +30,11 @@ button:disabled { cursor: default; opacity: 0.55; }
 
 .topbar { background: #163335; color: #f5fcfa; }
 .topbar-inner { display: flex; justify-content: space-between; align-items: center; min-height: 4.1rem; gap: 1rem; }
-.brand, .top-actions, .local { display: flex; align-items: center; }
-.brand { gap: 0.65rem; font-weight: 730; letter-spacing: -0.035em; font-size: 1.28rem; }
-.brand-icon { width: 1.65rem; height: 1.65rem; border: 1px solid #50827f; border-radius: 0.38rem; padding: 0.27rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.12rem; }
-.brand-icon i { background: #9ae2d4; border-radius: 0.1rem; }
-.brand-icon i:last-child { grid-column: 1 / -1; background: #5aae9e; }
+.top-actions, .local { display: flex; align-items: center; }
+.brand {
+  display: block; width: clamp(9rem, 34vw, 12rem); height: auto;
+  background: var(--surface); padding: 0.42rem 0.58rem; border-radius: 0.35rem;
+}
 .top-actions { gap: 1.25rem; }
 .local { gap: 0.45rem; font-size: 0.875rem; color: #d5eeea; white-space: nowrap; }
 .local span { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #84dbc6; }
