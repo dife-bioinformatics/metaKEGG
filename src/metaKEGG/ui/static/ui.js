@@ -346,6 +346,7 @@ $("example-button").addEventListener("click", () => {
   showError("");
   renderForm();
 });
+$("open-help").addEventListener("click", () => $("help-dialog").showModal());
 $("preview-dialog").addEventListener("close", () => $("preview-frame").removeAttribute("src"));
 
 async function initialize() {

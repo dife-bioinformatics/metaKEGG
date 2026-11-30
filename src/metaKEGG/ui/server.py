@@ -2,6 +2,7 @@ import argparse
 import asyncio
 from collections import deque
 from contextlib import asynccontextmanager
+from hashlib import sha256
 import json
 from pathlib import Path
 import os
@@ -14,7 +15,7 @@ from uuid import uuid4
 import webbrowser
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -198,8 +199,13 @@ def create_app(examples=EXAMPLES):
         return job
 
     @app.get("/")
-    async def home():
-        return FileResponse(STATIC / "index.html")
+    def home():
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for name in ("ui.css", "ui.js", "metakegg-logo.svg"):
+            version = sha256((STATIC / name).read_bytes()).hexdigest()[:12]
+            url = f"/static/{name}"
+            html = html.replace(f'"{url}"', f'"{url}?v={version}"')
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/analyses")
     async def analysis_options():

@@ -1,6 +1,8 @@
 import asyncio
 from inspect import signature
 from io import BytesIO
+import re
+from shutil import copytree
 from zipfile import ZipFile
 
 import pytest
@@ -10,9 +12,31 @@ pytest.importorskip("fastapi")
 from starlette.datastructures import FormData, UploadFile
 
 from src.metaKEGG import PipelineAsync
+from src.metaKEGG.ui import server as ui_server
 from src.metaKEGG.ui.analyses import describe_analyses
 from src.metaKEGG.ui.server import EXAMPLES, prepare_job
 from src.metaKEGG.ui.worker import run
+
+
+def test_home_uses_a_new_url_when_the_javascript_changes(tmp_path, monkeypatch):
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    static = tmp_path / "static"
+    copytree(ui_server.STATIC, static)
+    monkeypatch.setattr(ui_server, "STATIC", static)
+    script_url = r'src="(/static/ui\.js\?v=[^"]+)"'
+
+    with TestClient(ui_server.create_app(), base_url="http://localhost") as client:
+        original = client.get("/")
+        assert original.headers["Cache-Control"] == "no-cache"
+        original_url, = re.findall(script_url, original.text)
+
+        new_script = "// Updated UI"
+        (static / "ui.js").write_text(new_script, encoding="utf-8")
+        updated_url, = re.findall(script_url, client.get("/").text)
+        assert updated_url != original_url
+        assert client.get(updated_url).text == new_script
 
 
 def test_all_example_forms_bind_to_their_pipeline(tmp_path):

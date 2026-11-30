@@ -38,6 +38,8 @@ button:disabled { cursor: default; opacity: 0.55; }
 .top-actions { gap: 1.25rem; }
 .local { gap: 0.45rem; font-size: 0.875rem; color: #d5eeea; white-space: nowrap; }
 .local span { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #84dbc6; }
+.top-help { color: #f6fdfb; background: transparent; border: 1px solid #547476; padding: 0.4rem 0.8rem; border-radius: 0.42rem; font-size: 0.9rem; }
+.top-help:hover { background: #295054; }
 
 .page-heading { margin-block: 2.55rem 1.8rem; }
 .page-heading h1 { font-size: clamp(1.95rem, 3vw, 2.65rem); line-height: 1.15; letter-spacing: -0.045em; }
@@ -154,6 +156,7 @@ dialog::backdrop { background: #102729b0; }
 .dialog-heading { padding: 0.75rem 1.2rem; border-bottom: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
 .dialog-heading h2 { font-size: 1.22rem; overflow-wrap: anywhere; }
 .dialog-actions { display: flex; flex-shrink: 0; gap: 0.45rem; }
+.help-links { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 1.1rem 1.2rem; }
 .preview-dialog { width: min(100% - 1.7rem, 66rem); }
 .preview-dialog iframe { width: 100%; height: min(74vh, 52rem); display: block; border: 0; background: #e5eceb; }
 
@@ -181,6 +184,7 @@ dialog::backdrop { background: #102729b0; }
 }
 @media (max-width: 28rem) {
   .field-grid.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .top-help { padding-inline: 0.48rem; }
   .local { display: none; }
   .file-labels { grid-template-columns: 1fr; }
   .field-grid.metadata-settings { grid-template-columns: 1fr; }
