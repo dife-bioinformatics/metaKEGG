@@ -1,11 +1,11 @@
 import asyncio
 from io import StringIO
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from Bio.KEGG.KGML import KGML_parser
-from PyPDF2 import PdfReader
 import pandas as pd
 import pytest
 from requests import Response, Timeout
@@ -84,6 +84,23 @@ async def test_filtered_metadata_counts_match_the_ids(analysis, tmp_path):
     genes = pd.read_excel(tmp_path / "output" / report).set_index("Genes in Dataset")
     assert tuple(genes.loc["EXAMPLEA"]) == expected
     assert genes.loc["ExampleB", "Number of Metadata entries"] == 0
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="pypdf is used on Python 3.13 and newer")
+@pytest.mark.asyncio
+async def test_demirs_histograms_keep_their_pdf_graphics_resources(tmp_path):
+    output = tmp_path / "demirs"
+    pipeline = PipelineAsync("../examples/single_input_genes.xlsx", output_folder_name=output, save_to_eps=True)
+    await pipeline.demirs_per_gene("../examples/miRNA_for_quantification.tsv",
+                                   miRNA_pvalue_column="miRNA_pval", miRNA_pvalue_threshold=0.05)
+
+    combined, = (path for path in output.glob("*.pdf") if not path.stem.endswith("_map"))
+    histogram_pages = hf.PdfReader(combined).pages[4:]
+    assert len(histogram_pages) == 2
+    for page in histogram_pages:
+        required = {operands[0] for operands, op in page.get_contents().operations if op == b"gs"}
+        assert required
+        assert required.issubset(page["/Resources"]["/ExtGState"])
 
 
 def test_kegg_parser_keeps_all_orthologs_and_rejects_a_missing_reference(monkeypatch):
@@ -205,8 +222,8 @@ def test_bulk_prepares_one_color_scale_and_exports_it_for_each_pathway(tmp_path,
     first_eps = (output / "mmu04932_First_colorbar.eps").read_bytes()
     assert first_eps.startswith(b"%!PS")
     assert (output / "mmu04933_Second_colorbar.eps").read_bytes() == first_eps
-    assert len(PdfReader(output / "mmu04932_First.pdf").pages) == 4
-    assert len(PdfReader(output / "mmu04933_Second.pdf").pages) == 4
+    assert len(hf.PdfReader(output / "mmu04932_First.pdf").pages) == 4
+    assert len(hf.PdfReader(output / "mmu04933_Second.pdf").pages) == 4
 
 
 def test_ortholog_lookup_preserves_gene_order_and_deduplicates_multiple_ko_links():
@@ -254,8 +271,8 @@ def test_cli_dispatches_gene_expression(tmp_path, monkeypatch):
     colorbar, = output.glob("*.eps")
     combined_pdf, = [file for file in output.glob("*.pdf") if file != map_pdf]
     assert colorbar.read_bytes().startswith(b"%!PS")
-    assert len(PdfReader(map_pdf).pages) == 1
-    assert len(PdfReader(combined_pdf).pages) == 4
+    assert len(hf.PdfReader(map_pdf).pages) == 1
+    assert len(hf.PdfReader(combined_pdf).pages) == 4
 
 
 @pytest.mark.asyncio

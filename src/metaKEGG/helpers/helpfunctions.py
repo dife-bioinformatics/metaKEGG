@@ -12,7 +12,6 @@ import pandas as pd
 import os
 from numbers import Integral, Real
 from matplotlib.backends.backend_pdf import PdfPages
-import PyPDF2
 import PIL.Image
 from io import BytesIO
 from reportlab.pdfgen import canvas
@@ -20,6 +19,12 @@ import asyncio
 from matplotlib.patches import Patch
 import pathlib
 import re
+import sys
+
+if sys.version_info >= (3, 13):
+    from pypdf import PdfReader, PdfWriter
+else:
+    from PyPDF2 import PdfReader, PdfWriter
 
 from ..config import csv_suffixes, tsv_suffixes, excel_suffixes
 from . import kegg_client
@@ -250,12 +255,12 @@ def compile_and_write_output_files(id, pathway_id, output_name, cmap_label=None,
             if save_to_eps:
                 pathlib.Path(f"{file_stem}_colorbar.eps").write_bytes(colorbar_eps)
 
-        writer = PyPDF2.PdfWriter()
+        writer = PdfWriter()
         pdf_files = [map_pdf, reference_pdf, legend_pdf]
         if with_dist_plot:
             pdf_files.append(resources.enter_context(hist_file.open("rb")))
         for pdf_file in pdf_files:
-            for page in PyPDF2.PdfReader(pdf_file).pages:
+            for page in PdfReader(pdf_file).pages:
                 writer.add_page(page)
         with open(f"{file_stem}.pdf", "wb") as output_file:
             writer.write(output_file)

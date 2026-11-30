@@ -24,10 +24,13 @@ dependencies = [
   'pandas>=3.1.1,<4; python_version >= "3.13"',
   'biopython==1.84; python_version < "3.13"',
   'biopython>=1.88,<2; python_version >= "3.13"',
-  'pypdf2==3.0.1',
-  'reportlab==4.2.5',
+  'pypdf2==3.0.1; python_version < "3.13"',
+  'pypdf>=7.2.0,<8; python_version >= "3.13"',
+  'reportlab==4.2.5; python_version < "3.13"',
+  'reportlab>=4.5.1,<5; python_version >= "3.13"',
   'requests>=2.32.3,<3',
-  'xlsxwriter==3.2.0',
+  'xlsxwriter==3.2.0; python_version < "3.13"',
+  'xlsxwriter>=3.2.5,<4; python_version >= "3.13"',
   'fsspec==2024.10.0'
 ]
 license = { "text" = "AGPL-3.0" }
@@ -61,6 +64,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-data]
 "metaKEGG.ui" = ["static/*.html", "static/*.css", "static/*.js", "static/*.svg"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 
 [project.urls]
 Repository = "https://github.com/dife-bioinformatics/metaKEGG"

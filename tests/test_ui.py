@@ -18,25 +18,27 @@ from src.metaKEGG.ui.server import EXAMPLES, prepare_job
 from src.metaKEGG.ui.worker import run
 
 
-def test_home_uses_a_new_url_when_the_javascript_changes(tmp_path, monkeypatch):
-    pytest.importorskip("httpx")
-    from fastapi.testclient import TestClient
+@pytest.mark.asyncio
+async def test_home_uses_a_new_url_when_the_javascript_changes(tmp_path, monkeypatch):
+    httpx = pytest.importorskip("httpx")
 
     static = tmp_path / "static"
     copytree(ui_server.STATIC, static)
     monkeypatch.setattr(ui_server, "STATIC", static)
     script_url = r'src="(/static/ui\.js\?v=[^"]+)"'
 
-    with TestClient(ui_server.create_app(), base_url="http://localhost") as client:
-        original = client.get("/")
+    transport = httpx.ASGITransport(app=ui_server.create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        original = await client.get("/")
         assert original.headers["Cache-Control"] == "no-cache"
         original_url, = re.findall(script_url, original.text)
 
         new_script = "// Updated UI"
         (static / "ui.js").write_text(new_script, encoding="utf-8")
-        updated_url, = re.findall(script_url, client.get("/").text)
+        updated = await client.get("/")
+        updated_url, = re.findall(script_url, updated.text)
         assert updated_url != original_url
-        assert client.get(updated_url).text == new_script
+        assert (await client.get(updated_url)).text == new_script
 
 
 def test_all_example_forms_bind_to_their_pipeline(tmp_path):

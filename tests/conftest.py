@@ -37,7 +37,7 @@ def kegg_responses():
     for file in sorted(EXAMPLES.glob("*.xlsx")):
         with pd.ExcelFile(file) as book:
             for sheet in book.sheet_names:
-                table = book.parse(sheet)
+                table = pd.read_excel(book, sheet_name=sheet)
                 if "gene_symbol" in table:
                     for gene in table["gene_symbol"].dropna():
                         symbols.setdefault(gene.upper(), gene)
