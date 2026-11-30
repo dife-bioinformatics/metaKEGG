@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>metaKEGG · Pathway analysis</title>
+  <link rel="stylesheet" href="/static/ui.css">
+  <script src="/static/ui.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>metaKEGG</div>
+      <div class="top-actions">
+        <span class="local"><span></span>Local session</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-heading">
+      <h1>Pathway analysis</h1>
+      <p>Map gene expression, methylation, and miRNA data onto KEGG pathways.</p>
+    </div>
+
+    <div class="workspace">
+      <aside class="catalog panel" aria-labelledby="catalog-title">
+        <h2 id="catalog-title">Analyses</h2>
+        <nav id="analysis-nav" aria-label="Choose a pipeline"></nav>
+        <div class="analysis-select">
+          <label for="analysis-select">Choose a pipeline</label>
+          <select id="analysis-select"></select>
+        </div>
+      </aside>
+
+      <section class="settings panel" aria-labelledby="analysis-title">
+        <header class="settings-header">
+          <div>
+            <h2 id="analysis-title">Gene expression</h2>
+            <p id="analysis-description"></p>
+          </div>
+          <button type="button" class="button secondary" id="example-button" hidden>Load example</button>
+        </header>
+        <form id="analysis-form">
+          <div id="analysis-fields">Loading pipeline settings…</div>
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+          <footer class="run-actions">
+            <button class="button primary" type="submit" id="run-button" disabled>Run analysis</button>
+          </footer>
+        </form>
+      </section>
+
+      <aside class="results panel" aria-labelledby="results-title">
+        <header class="results-header">
+          <h2 id="results-title">Results</h2>
+          <span class="status-pill" id="status-pill" aria-live="polite">Ready</span>
+        </header>
+        <div class="results-body">
+          <div id="result-empty" class="result-empty">
+            <div class="empty-map" aria-hidden="true">
+              <span class="map-line horizontal"></span><span class="map-line vertical"></span>
+              <span class="map-cell first"></span><span class="map-cell middle"></span>
+              <span class="map-cell last"></span><span class="map-cell lower"></span>
+            </div>
+            <h3>No results yet</h3>
+            <p>Run an analysis to preview its maps and download the output files.</p>
+          </div>
+          <div id="run-progress" hidden>
+            <h3 id="job-title"></h3>
+            <p class="job-message" id="job-message" aria-live="polite"></p>
+            <div class="progress-track" id="busy" role="progressbar" aria-label="Analysis running" hidden><span></span></div>
+            <div id="result-actions" hidden></div>
+            <details class="log-details" id="log-details">
+              <summary>Pipeline log</summary>
+              <pre id="job-log" tabindex="0"></pre>
+            </details>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog class="preview-dialog" id="preview-dialog" aria-labelledby="preview-title">
+    <div class="dialog-heading">
+      <h2 id="preview-title">Pathway preview</h2>
+      <div class="dialog-actions">
+        <a class="button secondary" id="open-preview-file" target="_blank" rel="noopener">Open PDF</a>
+        <form method="dialog"><button class="button secondary">Close</button></form>
+      </div>
+    </div>
+    <iframe id="preview-frame" title="KEGG pathway PDF"></iframe>
+  </dialog>
+</body>
+</html>

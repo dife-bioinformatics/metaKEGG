@@ -45,12 +45,19 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.optional-dependencies]
+ui = ["fastapi>=0.115", "uvicorn>=0.32", "python-multipart>=0.0.20"]
+
 [project.scripts]
 metaKEGG = "metaKEGG.cli:main"
+metakegg-ui = "metaKEGG.ui:main"
 
 [build-system]
 requires = ["setuptools", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"metaKEGG.ui" = ["static/*.html", "static/*.css", "static/*.js"]
 
 [project.urls]
 Repository = "https://github.com/dife-bioinformatics/metaKEGG"

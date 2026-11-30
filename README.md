@@ -15,6 +15,7 @@ metaKEGG is a fully integrated solution with class-leading features to visualize
     - [Local installation with venv and requirement.txt in Windows](#local-installation-with-venv-and-requirementtxt-in-windows)
     - [Local installation with conda env and environment.yml](#local-installation-with-conda-env-and-environmentyml)
 - [Getting started](#getting-started)
+    - [Local browser interface](#local-browser-interface)
     - [Programmatic/Library usage](#programmaticlibrary-usage)
 - [File structure](#file-structure)
     - [Main input file](#main-input-file)
@@ -113,6 +114,19 @@ metaKEGG --analysis_type 1 --input_file_path examples/single_input_genes.xlsx
 ```
 
 Relative input paths are resolved from the working directory where you run metaKEGG.
+
+### Local browser interface
+
+From the repository checkout, install the optional interface and start the local server.
+
+```shell
+python -m pip install -e '.[ui]'
+metakegg-ui
+```
+
+The interface opens in your default browser when the local server is ready. You can also open [the local metaKEGG interface](http://127.0.0.1:8765) manually. Choose an analysis, add the required files, and set the workbook, filter, and export options. You can follow the pipeline log, preview pathway PDFs, and download the results as a ZIP.
+
+Choose **Load example** to use the example files from the repository checkout. The server accepts uploads up to 128 MB per run and keeps the results available until you stop it. Use `metakegg-ui --port 8766` if the default port is busy.
 
 ### Programmatic/Library usage
 
