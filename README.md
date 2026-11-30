@@ -81,7 +81,7 @@ Either clone from this GitHub repository or install from
 
 2. Create a new conda environment to install metaKEGG in
 
-This checkout supports Python 3.9 through 3.15. The example below uses Python 3.11.
+metaKEGG 2.0.0 supports Python 3.9 through 3.15. The example below uses Python 3.11.
 
 ```
 conda create -n metaKEGG_env python=3.11
@@ -130,12 +130,14 @@ Relative input paths are resolved from the working directory where you run metaK
 
 ### Local browser interface
 
-From the repository checkout, install the optional interface and start the local server.
+Install the optional interface from PyPI and start the local server.
 
 ```shell
-python -m pip install -e '.[ui]'
+python -m pip install "metaKEGG[ui]"
 metaKEGG-UI
 ```
+
+For an editable installation from the repository checkout, use `python -m pip install -e ".[ui]"`.
 
 The interface opens in your default browser when the local server is ready. You can also open [the local metaKEGG interface](http://127.0.0.1:8765) manually. Choose an analysis, add the required files, and set the workbook, filter, and export options. You can follow the pipeline log, preview pathway PDFs, and download the results as a ZIP.
 
