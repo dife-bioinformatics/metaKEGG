@@ -3,6 +3,7 @@
 [![Supported Python versions](https://img.shields.io/pypi/pyversions/metaKEGG?logo=python&logoColor=white)](https://pypi.org/project/metaKEGG/)
 [![AGPL-3.0 license](https://img.shields.io/github/license/dife-bioinformatics/metaKEGG)](https://github.com/dife-bioinformatics/metaKEGG/blob/master/LICENSE)
 [![Open the metaKEGG web app](https://img.shields.io/badge/Web%20app-open-00695c)](https://metakegg.apps.dzd-ev.org/)
+[![Publication DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.bbrep.2026.102723-blue)](https://doi.org/10.1016/j.bbrep.2026.102723)
 
 
 # `metaKEGG`
@@ -10,6 +11,7 @@
 metaKEGG is a fully integrated solution with class-leading features to visualize the KEGG pathway enrichment analysis results from the DAVID Functional Annotation Tool, or RNAseq data.
 
 ## Table of Contents
+- [Publication and citation](#publication-and-citation)
 - [Disclaimer](#disclaimer)
 - [Web application](#web-application)
 - [Installing metaKEGG](#installing-metakegg)
@@ -36,6 +38,14 @@ metaKEGG is a fully integrated solution with class-leading features to visualize
     - [miRNA target genes](#mirna-target-genes)
     - [DEmiRs per gene](#demirs-per-gene)    
     - [Methylated + miRNA target genes](#methylated--mirna-target-genes)    
+
+## Publication and citation
+
+The metaKEGG paper is published open access. If you use metaKEGG in your research, please cite the paper below.
+
+Lazaratos, M., Haacke, N., Gaugel, J., Ulz, M., Bleimehl, T., Täger, J., Schürmann, A., & Vogel, H. (2026).
+metaKEGG: A comprehensive algorithm package to visualize multi-omics pathway enrichment.
+*Biochemistry and Biophysics Reports, 47*, 102723. [DOI 10.1016/j.bbrep.2026.102723](https://doi.org/10.1016/j.bbrep.2026.102723)
 
 ## Disclaimer
 
