@@ -50,7 +50,7 @@ ui = ["fastapi>=0.115", "uvicorn>=0.32", "python-multipart>=0.0.20"]
 
 [project.scripts]
 metaKEGG = "metaKEGG.cli:main"
-metakegg-ui = "metaKEGG.ui:main"
+metaKEGG-UI = "metaKEGG.ui:main"
 
 [build-system]
 requires = ["setuptools", "setuptools-scm"]

@@ -134,12 +134,12 @@ From the repository checkout, install the optional interface and start the local
 
 ```shell
 python -m pip install -e '.[ui]'
-metakegg-ui
+metaKEGG-UI
 ```
 
 The interface opens in your default browser when the local server is ready. You can also open [the local metaKEGG interface](http://127.0.0.1:8765) manually. Choose an analysis, add the required files, and set the workbook, filter, and export options. You can follow the pipeline log, preview pathway PDFs, and download the results as a ZIP.
 
-Choose **Load example** to use the example files from the repository checkout. The server accepts uploads up to 128 MB per run and keeps the results available until you stop it. Use `metakegg-ui --port 8766` if the default port is busy.
+Choose **Load example** to use the example files from the repository checkout. The server accepts uploads up to 128 MB per run and keeps the results available until you stop it. Use `metaKEGG-UI --port 8766` if the default port is busy.
 
 ### Programmatic/Library usage
 
