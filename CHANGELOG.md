@@ -5,7 +5,7 @@
 ### Local browser interface
 
 - Run any of the nine analyses from a local browser with `metaKEGG-UI`. The interface provides analysis-specific forms, run logs, PDF previews, individual result files, and ZIP downloads.
-- Install the interface with `python -m pip install "metaKEGG[ui]"`. **Load example** is available from the repository checkout.
+- The standard `python -m pip install metaKEGG` includes both the CLI and the local interface. **Load example** is available from the repository checkout.
 
 ### Upgrading from 1.0.1
 

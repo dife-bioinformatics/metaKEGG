@@ -90,7 +90,7 @@ conda activate metaKEGG_env
 
 ### Install from PyPI
 
-Install the package directy from PyPI.
+The standard PyPI install includes both the `metaKEGG` CLI and the `metaKEGG-UI` local browser interface.
 
 ```
 pip install metaKEGG
@@ -130,14 +130,13 @@ Relative input paths are resolved from the working directory where you run metaK
 
 ### Local browser interface
 
-Install the optional interface from PyPI and start the local server.
+After installing metaKEGG, start the local interface with the following command.
 
 ```shell
-python -m pip install "metaKEGG[ui]"
 metaKEGG-UI
 ```
 
-For an editable installation from the repository checkout, use `python -m pip install -e ".[ui]"`.
+For an editable installation from the repository checkout, use `python -m pip install -e .`.
 
 The interface opens in your default browser when the local server is ready. You can also open [the local metaKEGG interface](http://127.0.0.1:8765) manually. Choose an analysis, add the required files, and set the workbook, filter, and export options. You can follow the pipeline log, preview pathway PDFs, and download the results as a ZIP.
 
@@ -165,7 +164,7 @@ Create a separate conda environment for each Python version you want to test. Fr
 
 ```shell
 conda create --prefix ./.tox/conda/py313 --override-channels -c conda-forge python=3.13 pip
-conda run --prefix ./.tox/conda/py313 python -m pip install -e ".[ui,test]"
+conda run --prefix ./.tox/conda/py313 python -m pip install -e ".[test]"
 conda run --prefix ./.tox/conda/py313 python -m pytest
 ```
 
@@ -178,7 +177,7 @@ python -m pip install "tox>=4"
 python -m tox
 ```
 
-The tox environments install the same `ui` and `test` extras and also check both command-line entry points.
+The tox environments install the `test` extra and also check both command-line entry points.
 
 ## File structure
 

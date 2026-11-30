@@ -31,7 +31,10 @@ dependencies = [
   'requests>=2.32.3,<3',
   'xlsxwriter==3.2.0; python_version < "3.13"',
   'xlsxwriter>=3.2.5,<4; python_version >= "3.13"',
-  'fsspec==2024.10.0'
+  'fsspec==2024.10.0',
+  'fastapi>=0.115',
+  'uvicorn>=0.32',
+  'python-multipart>=0.0.19',
 ]
 license = { "text" = "AGPL-3.0" }
 classifiers = [
@@ -51,7 +54,6 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-ui = ["fastapi>=0.115", "uvicorn>=0.32", "python-multipart>=0.0.20"]
 test = ["pytest>=8.3.3", "pytest-asyncio>=0.24", "httpx"]
 
 [project.scripts]
