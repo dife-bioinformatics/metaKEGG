@@ -17,11 +17,12 @@ metaKEGG is a fully integrated solution with class-leading features to visualize
 - [Installing metaKEGG](#installing-metakegg)
     - [Environment preparation](#environment-preparation)
     - [Install from PyPI](#install-from-pypi)
-    - [Local installation with venv and requirement.txt in Windows](#local-installation-with-venv-and-requirementtxt-in-windows)
+    - [Local installation with venv on Windows](#local-installation-with-venv-on-windows)
     - [Local installation with conda env and environment.yml](#local-installation-with-conda-env-and-environmentyml)
 - [Getting started](#getting-started)
     - [Local browser interface](#local-browser-interface)
     - [Programmatic/Library usage](#programmaticlibrary-usage)
+- [Testing across Python versions](#testing-across-python-versions)
 - [File structure](#file-structure)
     - [Main input file](#main-input-file)
     - [Metadata files](#metadata-files)
@@ -80,7 +81,7 @@ Either clone from this GitHub repository or install from
 
 2. Create a new conda environment to install metaKEGG in
 
-Example using python 3.11. The pakcage was tested with versions 3.9 through 3.12. Later versions should work but there is no guarantee.
+This checkout supports Python 3.9 through 3.15. The example below uses Python 3.11.
 
 ```
 conda create -n metaKEGG_env python=3.11
@@ -95,7 +96,7 @@ Install the package directy from PyPI.
 pip install metaKEGG
 ```
 
-### Local installation with venv and requirement.txt in Windows
+### Local installation with venv on Windows
 
 To create a copy of the dev environment using venv, after cloning this repository do the following:
 
@@ -103,8 +104,7 @@ To create a copy of the dev environment using venv, after cloning this repositor
 cd /path/to/parent/folder
 python -m venv venv
 venv\Scripts\activate
-python -m pip install -r requirements.txt
-pip install -e .
+python -m pip install -e .
 ```
 
 ### Local installation with conda env and environment.yml
@@ -157,6 +157,27 @@ Pipeline(**kwargs)
 ```
 
 ---
+## Testing across Python versions
+
+Create a separate conda environment for each Python version you want to test. From the repository checkout, you can test Python 3.13 while keeping your current environment active.
+
+```shell
+conda create --prefix ./.tox/conda/py313 --override-channels -c conda-forge python=3.13 pip
+conda run --prefix ./.tox/conda/py313 python -m pip install -e ".[ui,test]"
+conda run --prefix ./.tox/conda/py313 python -m pytest
+```
+
+Repeat with the Python version and prefix you want to test. For an existing environment, you can rerun the last command directly.
+
+If you prefer tox, make the interpreters available on your `PATH` and run the matrix from the checkout.
+
+```shell
+python -m pip install "tox>=4"
+python -m tox
+```
+
+The tox environments install the same `ui` and `test` extras and also check both command-line entry points.
+
 ## File structure
 
 metaKEGG requires the input files to be structure in a certain format before submitted for analysis.
