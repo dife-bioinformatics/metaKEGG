@@ -24,7 +24,9 @@ from .analyses import describe_analyses
 
 
 STATIC = Path(__file__).parent / "static"
-EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+EXAMPLES = Path(__file__).with_name("examples")
+if not EXAMPLES.is_dir():
+    EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
 WORKBOOK_EXTENSIONS = {".xlsx", ".xls", ".xlsm"}
 METADATA_EXTENSIONS = {".xlsx", ".xls", ".csv", ".tsv"}
 UPLOAD_LIMIT = 128 * 1024 * 1024

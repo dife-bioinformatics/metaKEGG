@@ -1,0 +1,9 @@
+include examples/single_input_genes.xlsx
+include examples/single_input_transcripts.xlsx
+include examples/single_input_bulk.xlsx
+include examples/multiple_inputs_1.xlsx
+include examples/multiple_inputs_2.xlsx
+include examples/methylation.csv
+include examples/methylation_for_quantification.csv
+include examples/miRNA.tsv
+include examples/miRNA_for_quantification.tsv

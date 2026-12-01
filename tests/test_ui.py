@@ -41,6 +41,13 @@ async def test_home_uses_a_new_url_when_the_javascript_changes(tmp_path, monkeyp
         assert (await client.get(updated_url)).text == new_script
 
 
+def test_installed_ui_has_examples():
+    installed_server = pytest.importorskip("metaKEGG.ui.server")
+    analyses = installed_server.describe_analyses(installed_server.EXAMPLES)
+    assert len(analyses) == 9
+    assert all(analysis["example"] is not None for analysis in analyses.values())
+
+
 def test_all_example_forms_bind_to_their_pipeline(tmp_path):
     analyses = describe_analyses(EXAMPLES)
     assert len(analyses) == 9
